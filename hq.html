@@ -155,7 +155,7 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
 /* power through: one case at a time, urgent first, then the quick ones */
 .go{display:inline-flex;align-items:center;gap:8px;background:var(--slate);color:#fff;border-radius:10px;padding:9px 16px;font-weight:700;white-space:nowrap}
 .go:hover{background:var(--slate-d)}.go svg{width:16px;height:16px;color:#FBE7A6;fill:#FBE7A6}
-.chip.Quick{background:var(--lilac);color:var(--lilac-ink)}
+.chip.New,.chip.Quick{background:var(--lilac);color:var(--lilac-ink)}
 .call.yes{background:var(--blush)}.call.yes h4{color:var(--blush-ink)}
 .app.focus{display:block}.app.focus aside,.app.focus main,.app.focus .grip,.app.focus .x{display:none}
 .app.focus .case{position:static;height:auto;min-height:100vh;border:0;overflow:visible;background:var(--bg);padding:0 max(20px,env(safe-area-inset-right,0px)) 40px max(20px,env(safe-area-inset-left,0px))}
@@ -266,15 +266,17 @@ function ic(k){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(I
 function avatar(c){var n=c.name.replace(/^@/,''),p=n.split(/[\s._]+/).filter(Boolean),t=(p[0]||'?').charAt(0)+(p[1]&&/[a-z]/i.test(p[1])?p[1].charAt(0):''),h=0;for(var i=0;i<n.length;i++)h=(h*31+n.charCodeAt(i))%997;
   return '<span class="av k'+h%5+'">'+esc(t.toUpperCase())+'<u title="'+esc(c.channel)+'">'+ic(c.plat)+'</u></span>'}
 function owner(w){return '<span class="own"><span class="dot '+w+'">'+(WHO[w]||'?').charAt(0)+'</span>'+(WHO[w]||'')+'</span>'}
+function live(c){return !c.isDone&&!c.maybe}
 var VIEWS=[
  ['today','My actions',function(c){return c.open}],
- ['all','All customer cases',function(c){return !c.isDone}],
- ['reply','Needs reply',function(c){return c.status==='reply'}],
- ['approve','Needs approval',function(c){return c.approve&&!c.isDone}],
- ['wh','Warehouse',function(c){return (c.owner==='V'||c.warehouse)&&!c.isDone}],
- ['faulty','Faulty items',function(c){return c.type==='fau'&&!c.isDone}],
- ['redo','Returns & exchanges',function(c){return (c.type==='ret'||c.type==='ful'||c.status==='wret')&&!c.isDone}],
- ['wait','Waiting',function(c){return !c.open&&!c.isDone}],
+ ['all','All customer cases',live],
+ ['reply','Needs reply',function(c){return c.status==='reply'&&live(c)}],
+ ['approve','Needs approval',function(c){return c.approve&&live(c)}],
+ ['wh','Warehouse',function(c){return (c.owner==='V'||c.warehouse)&&live(c)}],
+ ['faulty','Faulty items',function(c){return c.type==='fau'&&live(c)}],
+ ['redo','Returns & exchanges',function(c){return (c.type==='ret'||c.type==='ful'||c.status==='wret')&&live(c)}],
+ ['wait','Waiting',function(c){return !c.open&&live(c)}],
+ ['email','Unsorted emails',function(c){return c.maybe&&!c.isDone}],
  ['flag','Flagged',function(c){return c.flag}],
  ['done','Resolved',function(c){return c.isDone}]];
 var TILES=[['approve','Decisions to approve','t1'],['reply','Customer replies due','t2'],['wh','Warehouse actions','t3'],['redo','Returns & exchanges','t4']];
@@ -290,14 +292,14 @@ function prep(d){
   C=(d.cases||[]).map(function(c){
     c.fkey=c.id.replace(/\|[od]\d+$/,'');var k=keep[c.fkey];if(k){c.edit=k.edit;if(k.mailKey===c.mailKey){c.thread=c.thread||k.thread;c.draftObj=k.draftObj;c.draftCount=k.draftCount;c.loaded=k.loaded}}if(selKey&&c.fkey===selKey)st.sel=c.id;c.flag=!!fl[c.fkey];
     c.next=String(c.next||'').replace(/^\s*(CHECK|URGENT):\s*/i,'').replace(/^[a-z]/,function(x){return x.toUpperCase()});
-    c.isDone=c.status==='done';c.open=c.status==='reply'||c.status==='action';
+    c.isDone=c.status==='done';c.open=(c.status==='reply'||c.status==='action')&&!c.maybe;
     c.days=c.date?Math.round((today-new Date(c.date+'T00:00:00Z'))/864e5):null;
     c.rec=c.date?mel({day:'numeric',month:'short',timeZone:'UTC'},new Date(c.date+'T00:00:00Z')):'\u2014';
     var given=/^(urgent|high|normal)$/i.test(c.priority||'')?c.priority.charAt(0).toUpperCase()+c.priority.slice(1).toLowerCase():'';
     var num=(String(c.priority||'').match(/^([1-5])\b/)||[])[1];
     if(!given&&num)given=num==='1'?'Urgent':num==='2'?'High':'Normal';
     c.quick=c.open&&!c.yes&&(num==='3'||num==='4')&&!c.urgent;
-    c.p=c.isDone?'Done':!c.open?'Waiting':c.urgent?'Urgent':given||((c.days===null||c.days>=5)?'High':'Normal');
+    c.p=c.isDone?'Done':c.maybe?'New':!c.open?'Waiting':c.urgent?'Urgent':given||((c.days===null||c.days>=5)?'High':'Normal');
     c.rank=c.isDone?9:!c.open?8:c.p==='Urgent'?0:c.quick?1:c.p==='High'?2:3;c.vip=/vip|top 5/i.test(c.cust||'')||c.type==='vip'?0:1;
     return c});
 }
@@ -352,11 +354,12 @@ function drawCase(msg,arm){
   if(canSend)sendBtns=c.busy==='send'?btn('none','Sending…',1):arm==='send'?btn('send2',mode==='live'?'Yes, send to '+esc(first(c)):'Yes, send the test',1)+btn('cancel','Not yet'):arm==='again'?btn('again','Send anyway',1)+btn('cancel','Leave it'):btn('send','Send',1);
   var hint=[];
   if(mode==='test'&&canSend)hint.push('Test mode. This goes to '+esc(META.testTo)+', not to the customer.');
+  else if(mode==='live'&&canSend)hint.push('Goes out from customers@.');
   if(c.draftCount>1)hint.push(c.draftCount+' drafts are waiting for this customer. This is the newest one.');
   if(c.draftObj&&c.draftObj.files&&c.mail&&c.draftObj.mailbox===c.mail.mailbox)hint.push('The draft has an attachment, and it goes with the reply.');
   if(!social&&!canSend&&!c.isDone&&!META.demo)hint.push(META.sendMode==='off'?'Sending is switched off.':'This one can’t be sent from here. Open it in Outlook.');
   el.innerHTML=bar+(F&&msg?'<div class="toast ftoast" role="status">'+esc(msg)+'</div>':'')+'<div class="grip" id="grip" title="Drag to resize"></div><div class="cols"><div><header>'+avatar(c)+'<div><h3>'+esc(c.name)+'</h3><div class="meta">'+esc(sub(c))+'</div>'+(c.contact?'<div class="meta contact">'+esc(c.contact)+'</div>':'')+'</div><button class="x" data-act="close" aria-label="Close">'+ic('x')+'</button></header>'+
-    '<div class="tags">'+(c.quick?'<span class="chip Quick">'+ic('bolt')+'Quick</span>':'<span class="chip '+c.p+'">'+c.p+'</span>')+'<span class="chip">'+ic(c.type)+esc(T[c.type]||'')+'</span><span class="chip">'+(WHO[c.owner]||'')+'</span>'+(c.cust?'<span class="chip">'+esc(c.cust)+'</span>':'')+(c.untracked?'<span class="chip High">New</span>':c.fresh?'<span class="chip High">Wrote back</span>':'')+'</div>'+
+    '<div class="tags">'+(c.quick?'<span class="chip Quick">'+ic('bolt')+'Quick</span>':'<span class="chip '+c.p+'">'+c.p+'</span>')+'<span class="chip">'+ic(c.type)+esc(T[c.type]||'')+'</span><span class="chip">'+(WHO[c.owner]||'')+'</span>'+(c.cust?'<span class="chip">'+esc(c.cust)+'</span>':'')+(c.untracked&&!c.maybe?'<span class="chip High">New</span>':c.fresh?'<span class="chip High">Wrote back</span>':'')+'</div>'+
     (c.next?'<div class="call next"><h4>'+ic('tick')+'Next action</h4><p>'+esc(c.next)+'</p></div>':'')+
     (c.untracked&&thread?'':'<div class="call about"><h4>'+ic('spark')+'Summary</h4><p>'+esc(c.about)+'</p>'+(c.done?'<p class="hint">'+esc(c.done)+'</p>':'')+'</div>')+
     (thread||c.loading||c.loadErr?'<div class="blk"><h4>'+ic(c.plat)+'Conversation</h4>'+(c.loading?'<p class="hint">Getting the emails…</p>':c.loadErr?'<p class="hint">Could not get the emails ('+esc(c.loadErr)+').</p>':'')+(c.older?'<p class="hint">'+c.older+' older emails are in Outlook.</p>':'')+thread+'</div>':'')+
@@ -365,7 +368,7 @@ function drawCase(msg,arm){
       (hint.length?'<p class="hint" style="margin-top:8px">'+hint.join(' ')+'</p>':'')+
       '<div class="acts">'+sendBtns+
         (social?btn('copy','Copy reply',1)+(prof?'<a class="btn" target="_blank" rel="noopener" href="'+esc(prof)+'">'+ic('open')+'Open profile</a>':''):'')+
-        (arm==='send'||arm==='again'?'':(c.fresh&&!c.untracked?btn('hide','No reply needed'):'')+btn('resolve',c.busy==='done'?'Saving…':'Mark done'))+'</div>'+(msg&&!F?'<div class="toast" role="status">'+esc(msg)+'</div>':'')+'</div>')+
+        (arm==='send'||arm==='again'?'':(c.fresh&&!c.untracked?btn('hide','No reply needed'):'')+btn('resolve',c.busy==='done'?'Saving…':(c.untracked?'No reply needed':'Mark done')))+'</div>'+(msg&&!F?'<div class="toast" role="status">'+esc(msg)+'</div>':'')+'</div>')+
     '<div class="links">'+links.map(function(l){return '<a target="_blank" rel="noopener" title="'+esc(l.label)+'" href="'+esc(l.url)+'">'+ic('open')+(l.kind==='outlook'?'Open in Outlook':LINKNAME[l.kind]||'Open link')+'</a>'}).join('')+'<button data-act="flag">'+ic('flag')+(c.flag?'Unflag':'Flag')+'</button></div></div></div>';
 }
 /* ---------- working on a case ---------- */
