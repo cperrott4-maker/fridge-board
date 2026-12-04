@@ -171,7 +171,7 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
 .prog i{flex:1;height:8px;border-radius:9px;background:var(--line);overflow:hidden}.prog u{display:block;height:100%;border-radius:9px;background:var(--slate)}
 .end{max-width:440px;margin:16vh auto 0;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:36px 30px}
 .end .ic{display:inline-grid;place-items:center;width:60px;height:60px;border-radius:50%;background:var(--ok);color:var(--ok-ink);margin-bottom:14px}.end .ic svg{width:30px;height:30px}.end h3{font-size:24px}.end p{color:var(--soft);margin:6px 0 16px}
-#loading{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--mute,#6B7280)}
+#loading{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#5B6270}
 #loading[hidden]{display:none}
 #loading img{animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.45;transform:scale(.95)}}
@@ -463,10 +463,12 @@ function showSetup(m){$('page').hidden=true;$('setup').hidden=false;var c=cfg();
 function load(fromSetup){
   var demo=new URLSearchParams(location.search).get('demo'),c=cfg();
   if(!demo&&!c){showSetup('');return}
-  if(!C.length&&!fromSetup){$('setup').hidden=true;$('loading').hidden=false}
+  if(!C.length&&!fromSetup){$('setup').hidden=true;var old=demo?null:store('hq.last');
+    if(old&&old.d&&Date.now()-old.at<864e5){try{prep(old.d);$('page').hidden=false;draw();$('fresh').textContent='Showing the list from '+mel({hour:'numeric',minute:'2-digit'},new Date(old.at))+' while it updates\u2026'}catch(e){C=[]}}
+    if(!C.length)$('loading').hidden=false}
   get(demo||url(c)).then(function(d){
     $('loading').hidden=true;
-    prep(d);LAST=Date.now();var me=d.mail&&(d.mail.error||d.mail.warning);$('banner').hidden=!me;$('banner').textContent=me?'The customer mailboxes could not all be read ('+me+'). New emails may be missing.':'';$('setup').hidden=true;$('page').hidden=false;
+    prep(d);LAST=Date.now();if(!demo)store('hq.last',{at:LAST,d:d});var me=d.mail&&(d.mail.error||d.mail.warning);$('banner').hidden=!me;$('banner').textContent=me?'The customer mailboxes could not all be read ('+me+'). New emails may be missing.':'';$('setup').hidden=true;$('page').hidden=false;
     if(st.sel&&!C.some(function(x){return x.id===st.sel}))st.sel=null;if(st.focus){if(!st.sel)showFocus();return}draw();
   },function(err){
     $('loading').hidden=true;
