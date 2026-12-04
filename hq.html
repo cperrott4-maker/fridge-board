@@ -329,7 +329,7 @@ function draw(){
   var h=+mel({hour:'numeric',hour12:false});
   $('hello').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+', Sophie.';
   $('today').textContent=mel({weekday:'long',day:'numeric',month:'long'});
-  $('fresh').textContent=META.note||((META.trackerChecked?'List last checked '+META.trackerChecked+'. ':'')+(META.mail&&META.mail.asAt?'Emails read '+mel({hour:'numeric',minute:'2-digit'},new Date(META.mail.asAt))+'. ':'')+(META.sendMode==='test'?'Test mode, customers get nothing.':''));
+  $('fresh').textContent=META.note||((META.draftsAt?'Drafts last written '+when(META.draftsAt)+'. ':'')+(META.mail&&META.mail.asAt?'Emails read '+mel({hour:'numeric',minute:'2-digit'},new Date(META.mail.asAt))+'. ':'')+(META.sendMode==='test'?'Test mode, customers get nothing.':''));
   $('who').innerHTML=[['A','All'],['S','Sophie'],['L','Lola'],['V','Vance']].map(function(w){return '<button data-who="'+w[0]+'" aria-pressed="'+(st.who===w[0])+'"><span class="dot '+w[0]+'">'+(w[0]==='A'?ic('people'):w[1].charAt(0))+'</span>'+w[1]+'</button>'}).join('');
   $('nav').innerHTML=VIEWS.map(function(v){return '<button data-view="'+v[0]+'" title="'+esc(v[1])+'" aria-current="'+(st.view===v[0])+'">'+ic(v[0])+'<span>'+esc(v[1])+'</span><i>'+C.filter(function(c){return v[2](c)&&inWho(c)}).length+'</i></button>'}).join('');
   $('tiles').innerHTML=TILES.map(function(t){return '<button class="tile '+t[0]+'" data-view="'+t[0]+'" aria-pressed="'+(st.view===t[0])+'"><span class="ic">'+ic(t[0])+'</span><span><b>'+C.filter(function(c){return view(t[0])[2](c)&&inWho(c)}).length+'</b><em>'+esc(t[1])+'</em></span></button>'}).join('');
