@@ -138,6 +138,10 @@ tbody tr.sel{background:#EEF4FB}
 .msg small{display:block;color:var(--soft);font-size:12px;margin-bottom:4px;white-space:normal}
 .msg.us small{color:#D3D7E0}
 textarea{display:block;width:100%;min-height:230px;border:1px solid #D5D9E1;border-radius:14px;padding:13px 15px;background:var(--card);resize:vertical;line-height:1.55}
+.sign{margin-top:10px;padding:10px 14px;border:1px dashed #D5D9E1;border-radius:14px;background:#fff}
+.sign[hidden]{display:none}
+.sign small{display:block;font-size:12px;color:#5B6270;margin-bottom:6px}
+.sign img{display:block;width:208px;height:auto}
 textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .btn{flex:1 1 130px;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid #D5D9E1;border-radius:12px;padding:11px 16px;font-weight:700}
@@ -352,6 +356,8 @@ function endCard(msg){var f=st.focus,left=queue().length;$('app').classList.add(
 function first(c){return c.name.charAt(0)==='@'?c.name:c.name.split(' ')[0]}
 function when(iso){return mel({weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'},new Date(iso))}
 function replyText(c){return c.edit!=null?c.edit:(c.draft||(c.draftObj&&c.draftObj.text)||'')}
+/* same rule as hqSign_ in the script: the last line decides who signs, then the case's owner */
+function signer(t,o){var l=String(t||'').trim().split('\n').filter(function(x){return x.trim()&&!/^say the label\W*$/i.test(x.trim())}),m=((l[l.length-1]||'').trim()).match(/^(sophie|lola)(\s+yencken)?[\sx\W]*$/i);return m?(m[1].toLowerCase()==='lola'?'lola':'sophie'):o==='S'?'sophie':'lola'}
 function drawCase(msg,arm){
   var c=C.filter(function(x){return x.id===st.sel})[0],el=$('case');
   $('app').classList.toggle('open',!!c);$('app').classList.toggle('focus',!!st.focus);el.hidden=!c;if(!c)return;
@@ -375,6 +381,7 @@ function drawCase(msg,arm){
     (thread||c.loading||c.loadErr?'<div class="blk"><h4>'+ic(c.plat)+'Conversation</h4>'+(c.loading?'<p class="hint">Getting the emails…</p>':c.loadErr?'<p class="hint">Could not get the emails ('+esc(c.loadErr)+').</p>':'')+(c.older?'<p class="hint">'+c.older+' older emails are in Outlook.</p>':'')+thread+'</div>':'')+
     '</div><div>'+(c.yes?'<div class="call yes"><h4>'+ic('approve')+'Needs your yes</h4><p>'+esc(c.yes)+'</p></div>':'')+(c.isDone?'':'<div class="blk"><h4>'+ic('reply')+'Your reply</h4>'+
       (social||canSend||copyOnly?'<textarea id="reply" aria-label="Your reply" placeholder="'+(social?'Write the reply here, then copy it and open the profile.':'Write the reply here.')+'">'+esc(replyText(c))+'</textarea>':'')+
+      (canSend?'<div class="sign"><small>Signature added when you send</small><img id="sign" alt="Signature: '+signer(replyText(c),c.owner)+'" src="sig/'+signer(replyText(c),c.owner)+'.png" onerror="this.parentNode.hidden=true"></div>':'')+
       (hint.length?'<p class="hint" style="margin-top:8px">'+hint.join(' ')+'</p>':'')+
       '<div class="acts">'+sendBtns+
         (prof?'<a class="btn pri" data-act="copy" target="_blank" rel="noopener" href="'+esc(prof)+'">'+ic('copy')+'Copy and open '+(c.plat==='tt'?'TikTok':'Instagram')+'</a>':social||copyOnly?btn('copy','Copy reply',1):'')+
@@ -397,9 +404,9 @@ function doSend(c,again){
   if(META.demo){if(st.focus){c.open=false;moveOn('Preview only. Nothing was sent to '+first(c)+'.',1)}else redraw(c,'Preview only. Nothing was sent.');return}
   c.busy='send';redraw(c);c.nonce=c.nonce||nonce();
   var d=c.draftObj;
-  post({action:'hq.send',mailbox:c.mail.mailbox,messageId:c.mail.id,draftId:d?d.id:'',draftMailbox:d?d.mailbox:'',text:text,nonce:c.nonce,again:!!again,untracked:!!c.untracked,case:ref(c)}).then(function(r){
+  post({action:'hq.send',mailbox:c.mail.mailbox,messageId:c.mail.id,draftId:d?d.id:'',draftMailbox:d?d.mailbox:'',text:text,nonce:c.nonce,owner:c.owner,again:!!again,untracked:!!c.untracked,case:ref(c)}).then(function(r){
     c.busy='';c.nonce='';
-    if(r.mode==='test'){var tm='Test sent to '+r.to+'. '+first(c)+' got nothing.';if(st.focus&&st.sel===c.id)moveOn(tm,1);else redraw(c,tm);return}
+    if(r.mode==='test'){var tm=(r.warning?r.warning+' ':'')+'Test sent to '+r.to+'. '+first(c)+' got nothing.';if(st.focus&&st.sel===c.id)moveOn(tm,1);else redraw(c,tm);return}
     c.status='wcust';c.open=false;c.p='Waiting';c.fresh=false;c.next='Wait for her reply.';c.loaded=false;c.edit=null;c.draft='';c.draftObj=null;if(st.focus&&st.sel===c.id){moveOn(r.warning||'Sent to '+r.to+'.',1);return}draw();redraw(c,r.warning||'Sent to '+r.to+'.');
   },function(e){c.busy='';
     if(/^ANSWERED /.test(e.message)){c.nonce='';redraw(c,'Already answered '+e.message.slice(9)+'. Send this one as well?','again')}
@@ -440,7 +447,7 @@ document.addEventListener('click',function(e){
     (navigator.clipboard?navigator.clipboard.writeText(ta.value):Promise.reject()).then(function(){drawCase(c.chat?'Copied. Paste it in the chat and send. Then come back and press Mark done.':/^(ig|tt)$/.test(c.plat)?'Copied. Press Message on the profile, paste and send. Then come back and press Mark done.':'Copied. Paste it into your reply, then press Mark done.')},function(){ta.select();drawCase('Select the text and copy it.')});return}
   draw()});
 document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.matches&&e.target.matches('tr[data-id]')){st.sel=e.target.dataset.id;draw();openCase(C.filter(function(x){return x.id===st.sel})[0])}if((e.metaKey||e.ctrlKey)&&e.key==='Enter'&&st.sel){var b=document.querySelector('#case [data-act=send2],#case [data-act=send],#case [data-act=copy]');if(b){e.preventDefault();b.click()}}if(e.key==='Escape'&&st.sel&&!st.focus&&!/TEXTAREA|SELECT/.test(e.target.tagName)){st.sel=null;draw()}});
-document.addEventListener('input',function(e){if(e.target.id==='reply'){var c=C.filter(function(x){return x.id===st.sel})[0];if(c)c.edit=e.target.value}});
+document.addEventListener('input',function(e){if(e.target.id==='reply'){var c=C.filter(function(x){return x.id===st.sel})[0];if(c){c.edit=e.target.value;var g=$('sign'),w='sig/'+signer(c.edit,c.owner)+'.png';if(g&&g.getAttribute('src')!==w)g.src=w}}});
 $('type').addEventListener('change',function(e){st.type=e.target.value;draw()});
 $('when').addEventListener('change',function(e){st.when=e.target.value;draw()});
 $('plat').addEventListener('change',function(e){st.plat=e.target.value;draw()});
