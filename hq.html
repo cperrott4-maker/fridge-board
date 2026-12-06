@@ -473,7 +473,7 @@ function load(fromSetup){
   if(!C.length&&!fromSetup){$('setup').hidden=true;var old=demo?null:store('hq.last');
     if(old&&old.d&&Date.now()-old.at<864e5){try{prep(old.d);$('page').hidden=false;draw();$('fresh').textContent='Showing the list from '+mel({hour:'numeric',minute:'2-digit'},new Date(old.at))+' while it updates\u2026'}catch(e){C=[]}}
     if(!C.length)$('loading').hidden=false}
-  get(demo||url(c)).then(function(d){
+  return get(demo||url(c)).then(function(d){
     $('loading').hidden=true;
     prep(d);LAST=Date.now();if(!demo)store('hq.last',{at:LAST,d:d});var me=d.mail&&(d.mail.error||d.mail.warning);$('banner').hidden=!me;$('banner').textContent=me?'The customer mailboxes could not all be read ('+me+'). New emails may be missing.':'';$('setup').hidden=true;$('page').hidden=false;
     if(st.sel&&!C.some(function(x){return x.id===st.sel}))st.sel=null;if(st.focus){if(!st.sel)showFocus();return}draw();
@@ -488,7 +488,12 @@ $('setup-form').addEventListener('submit',function(e){e.preventDefault();
   var api=m?m[0]:raw.split('?')[0],key=$('su-key').value.trim().replace(/[^A-Za-z0-9]/g,'');
   if(!api||!key){$('su-err').textContent='Both boxes are needed.';return}
   store('fridge.cfg',{api:api,key:key});$('su-err').textContent='Connecting\u2026';load(true)});
-$('refresh').addEventListener('click',function(){load(false)});
+/* Refresh: ask the script to re-read all three mailboxes now (about 30 seconds), then reload the list */
+$('refresh').addEventListener('click',function(){var b=this,lab=b.lastChild,c=cfg();if(b.disabled)return;
+  if(!c||new URLSearchParams(location.search).get('demo')){load(false);return}
+  b.disabled=true;lab.nodeValue='Checking\u2026';$('fresh').textContent='Checking all three mailboxes for new emails. This takes about 30 seconds\u2026';
+  var done=function(){b.disabled=false;lab.nodeValue='Refresh'};
+  post({action:'refresh',which:'work'}).catch(function(){}).then(function(){return load(false)}).then(done,done)});
 setInterval(function(){if(!document.hidden&&LAST&&Date.now()-LAST>9*60*1000)load(false)},60*1000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&LAST&&Date.now()-LAST>9*60*1000)load(false)});
 load(false);
