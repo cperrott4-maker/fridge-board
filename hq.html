@@ -211,6 +211,25 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
 }
 @media (max-width:900px){.app.focus .cols{grid-template-columns:minmax(0,1fr)}.app.focus .cols>div:last-child{position:static}.prog i{display:none}.prog{flex-wrap:wrap;gap:0 8px}.fbar{gap:6px}.right{flex-wrap:wrap}}
 @media (prefers-reduced-motion:reduce){.tile{transition:none}.tile:hover{transform:none}}
+/* customer snapshot, watch list, Ask Claude (Sophie, 7 Dec 2026) */
+.snap{margin-top:14px}
+.snap .hint{margin:0}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.stat{background:var(--mute);border-radius:12px;padding:9px 10px;min-width:0}
+.stat b{display:block;font-family:var(--head);font-size:16px;font-weight:800;letter-spacing:-.01em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat span{display:block;font-size:11.5px;color:var(--soft);margin-top:1px}
+.stat.ret{background:var(--ok)}.stat.ret b{color:var(--ok-ink)}
+.stat.new{background:var(--lilac)}.stat.new b{color:var(--lilac-ink)}
+.recent{display:flex;flex-direction:column;gap:3px;margin-top:8px;font-size:12.5px;color:var(--mute-ink)}
+.recent b{color:var(--ink);font-weight:700}
+.recent a{display:inline-flex;align-items:center;gap:6px;color:var(--sky-ink);text-decoration:none;font-weight:500;margin-top:3px}
+.recent a svg{width:13px;height:13px}
+.call.watchc{background:var(--blush)}.call.watchc h4{color:var(--blush-ink)}
+.askc{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;padding:11px 14px;border-radius:12px;background:var(--lilac);color:var(--lilac-ink);font-weight:700;text-align:center}
+.askc:hover{filter:brightness(.97)}
+@media (max-width:1100px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.share{display:block}.share+.share{margin-top:2px}
+.stat.when b{font-size:13px;white-space:normal;line-height:1.25}
 </style>
 </head><body>
 <!-- Holds no customer data: everything is fetched live, with a key, from the Fridge Board script (view=hq). Built by active/say-hq/build/build.py -->
@@ -232,6 +251,7 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
     <div class="lab">Show</div>
     <nav class="nav" id="nav"></nav>
     <button class="share" type="button" data-act="share">Use on another computer</button>
+    <button class="share" type="button" data-act="claudeurl">Change the Claude project link</button>
   </aside>
   <main>
     <div class="top"><div><h1 id="hello"></h1><p class="note" id="fresh"></p></div>
@@ -267,14 +287,17 @@ function cfg(){var c=store('fridge.cfg');return c&&c.api&&c.key?c:null}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]})}
 function mel(opts,d){return new Intl.DateTimeFormat('en-AU',Object.assign({timeZone:'Australia/Melbourne'},opts)).format(d||new Date())}
 function melDay(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Australia/Melbourne',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
-var WHO={S:'Sophie',L:'Lola',V:'Vance'},PR={Urgent:0,High:1,Normal:2,Waiting:3,Done:4},T={},C=[],LAST=0,META={};
+var WHO={S:'Sophie',L:'Lola',V:'Vance'},PR={Urgent:0,High:1,Normal:2,Waiting:3,Done:4},T={},C=[],LAST=0,META={},CUST={},WATCH={};
+/* Mark done / No reply needed are saved in the background, one at a time, so powering through never waits (Sophie, 7 Dec 2026).
+   LOCAL remembers what was just closed here, so a reload that lands before the save finishes cannot bring it back. */
+var Q=[],QRUN=false,LOCAL=store('hq.local')||{};
 var IC={today:"M3 11l9-8 9 8M5 10v10h14V10",all:"M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",reply:"M4 5h16v11H9l-5 4z",approve:"M9 12l2 2 4-4M12 3l8 3v6c0 5-3.500 7.500-8 9-4.500-1.500-8-4-8-9V6z",
  wh:"M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",faulty:"M12 4l9 16H3zM12 10v4M12 17h.01",redo:"M4 9h13l-3-3M20 15H7l3 3",wait:"M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z",flag:"M6 21V4h12l-2.500 4L18 12H6",done:"M8 12l3 3 5-6M12 3a9 9 0 100 18 9 9 0 000-18z",
  email:"M3 6h18v12H3zM3 7l9 6 9-6",form:"M6 3h9l4 4v14H6zM9 11h7M9 15h7",ig:"M8 3h8a5 5 0 015 5v8a5 5 0 01-5 5H8a5 5 0 01-5-5V8a5 5 0 015-5zM12 8a4 4 0 100 8 4 4 0 000-8M17 7h.01",tt:"M14 4v11a4 4 0 11-4-4M14 4c.500 3 2.500 4.500 5 4.500",
  vip:"M12 3l2.700 5.700 6.300.800-4.600 4.300 1.200 6.200-5.600-3.100L6.400 20l1.200-6.200L3 9.500l6.300-.800z",dec:"M9 12l2 2 4-4M12 3l8 3v6c0 5-3.500 7.500-8 9-4.500-1.500-8-4-8-9V6z",sty:"M12 8V7a2 2 0 112-2M12 8l9 7.500V18H3v-2.500z",per:"M12 20S4 15 4 9.500A4.200 4.200 0 0112 7a4.200 4.200 0 018 2.500C20 15 12 20 12 20z",
  rou:"M4 5h16v11H9l-5 4z",ref:"M12 3a9 9 0 100 18 9 9 0 000-18M14.500 9c-.500-1-1.400-1.500-2.500-1.500-1.500 0-2.500.800-2.500 2 0 2.800 5.200 1.600 5.200 4.500 0 1.200-1.100 2-2.700 2-1.300 0-2.300-.600-2.800-1.600M12 6v12",ret:"M4 9h13l-3-3M20 15H7l3 3",fau:"M12 4l9 16H3zM12 10v4M12 17h.01",
  ful:"M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",inc:"M4 5h16v15H4zM9.500 10l5 5M14.500 10l-5 5",shp:"M2 6h12v10H2zM14 10h4l4 3v3h-8M7 19a2 2 0 100-4 2 2 0 000 4M18 19a2 2 0 100-4 2 2 0 000 4",
- bolt:"M13 3L5 14h6l-1 7 8-11h-6z",next:"M5 12h14M13 6l6 6-6 6",back:"M19 12H5M11 6l-6 6 6 6",send:"M21 3L10 14M21 3l-7 18-4-7-7-4z",copy:"M9 9h11v11H9zM5 15H4V4h11v1",open:"M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",tick:"M5 12l5 5 9-10",spark:"M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800zM19 16v4M17 18h4",x:"M6 6l12 12M18 6L6 18",people:"M9 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7M3 20c0-3.500 2.500-5.500 6-5.500s6 2 6 5.500M16 4.500a3.500 3.500 0 010 6M17.500 14.800c2.200.700 3.500 2.500 3.500 5.200"};
+ bolt:"M13 3L5 14h6l-1 7 8-11h-6z",next:"M5 12h14M13 6l6 6-6 6",back:"M19 12H5M11 6l-6 6 6 6",send:"M21 3L10 14M21 3l-7 18-4-7-7-4z",copy:"M9 9h11v11H9zM5 15H4V4h11v1",open:"M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",tick:"M5 12l5 5 9-10",spark:"M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800zM19 16v4M17 18h4",x:"M6 6l12 12M18 6L6 18",watch:"M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6",claude:"M4 5h16v11H9l-5 4zM12 7.500l.900 2.100 2.100.900-2.100.900L12 13.500l-.900-2.100-2.100-.900 2.100-.900z",people:"M9 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7M3 20c0-3.500 2.500-5.500 6-5.500s6 2 6 5.500M16 4.500a3.500 3.500 0 010 6M17.500 14.800c2.200.700 3.500 2.500 3.500 5.200"};
 function ic(k){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(IC[k]||IC.rou)+'"/></svg>'}
 function avatar(c){var n=c.name.replace(/^@/,''),p=n.split(/[\s._]+/).filter(Boolean),t=(p[0]||'?').charAt(0)+(p[1]&&/[a-z]/i.test(p[1])?p[1].charAt(0):''),h=0;for(var i=0;i<n.length;i++)h=(h*31+n.charCodeAt(i))%997;
   return '<span class="av k'+h%5+'">'+esc(t.toUpperCase())+'<u title="'+esc(c.channel)+'">'+ic(c.plat)+'</u></span>'}
@@ -290,20 +313,23 @@ var VIEWS=[
  ['redo','Returns & exchanges',function(c){return (c.type==='ret'||c.type==='ful'||c.status==='wret')&&live(c)}],
  ['wait','Waiting',function(c){return !c.open&&live(c)}],
  ['email','Unsorted emails',function(c){return c.maybe&&!c.isDone}],
- ['flag','Flagged',function(c){return c.flag}],
+ ['watch','Watch list',function(c){return !!c.watch}],
  ['done','Resolved',function(c){return c.isDone}]];
 var TILES=[['approve','Decisions to approve','t1'],['reply','Customer replies due','t2'],['wh','Warehouse actions','t3'],['redo','Returns & exchanges','t4']];
 var st={view:'today',who:store('hq.who')||'A',type:'',when:'',plat:'',sort:'p',dir:1,sel:null};
 function view(k){return VIEWS.filter(function(v){return v[0]===k})[0]}
 function inWho(c){return st.who==='A'||c.owner===st.who}
-function flags(){return store('hq.flags')||{}}
+function ckey(c){var e=String(c.contact||'').toLowerCase();return /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)?e:((String(c.order||'').match(/\d{4,5}/)||[])[0]?'o'+String(c.order).match(/\d{4,5}/)[0]:'')}
+function wkey(c){var e=String(c.contact||'').toLowerCase();return e.charAt(0)==='@'||/@.+\./.test(e)?e:(c.handle?'@'+c.handle.toLowerCase():'')}
 
 function prep(d){
   META=d;T={};(d.types||[]).forEach(function(t){T[t[0]]=t[1]});
-  var today=new Date(melDay()+'T00:00:00Z'),fl=flags();
+  var today=new Date(melDay()+'T00:00:00Z'),now=Date.now();WATCH={};(d.watch||[]).forEach(function(w){WATCH[w.key]=w});
+  Object.keys(LOCAL).forEach(function(k){if(now-LOCAL[k].t>20*60*1000)delete LOCAL[k]});store('hq.local',LOCAL);
   var keep={};C.forEach(function(c){keep[c.fkey]=c});var selKey=(C.filter(function(c){return c.id===st.sel})[0]||{}).fkey;
   C=(d.cases||[]).map(function(c){
-    c.fkey=c.id.replace(/\|[od]\d+$/,'');var k=keep[c.fkey];if(k){c.edit=k.edit;if(k.mailKey===c.mailKey){c.thread=c.thread||k.thread;c.draftObj=k.draftObj;c.draftCount=k.draftCount;c.loaded=k.loaded}}if(selKey&&c.fkey===selKey)st.sel=c.id;c.flag=!!fl[c.fkey];
+    c.fkey=c.id.replace(/\|[od]\d+$/,'');var k=keep[c.fkey];if(k){c.edit=k.edit;if(k.mailKey===c.mailKey){c.thread=c.thread||k.thread;c.draftObj=k.draftObj;c.draftCount=k.draftCount;c.loaded=k.loaded}}if(selKey&&c.fkey===selKey)st.sel=c.id;var w=WATCH[wkey(c)];c.watch=w?(w.why||'On the watch list.'):'';
+    var lo=LOCAL[c.fkey];if(lo&&c.status!=='done'){if(lo.kind==='done')c.status='done';else if(c.status==='reply'||c.status==='action'){c.status=lo.was||'wcust';c.fresh=false;c.next='Waiting.'}}
     c.next=String(c.next||'').replace(/^\s*(CHECK|URGENT):\s*/i,'').replace(/^[a-z]/,function(x){return x.toUpperCase()});
     c.isDone=c.status==='done';c.open=(c.status==='reply'||c.status==='action')&&!c.maybe;
     c.days=c.date?Math.round((today-new Date(c.date+'T00:00:00Z'))/864e5):null;
@@ -313,7 +339,7 @@ function prep(d){
     if(!given&&num)given=num==='1'?'Urgent':num==='2'?'High':'Normal';
     c.quick=c.open&&!c.yes&&!c.urgent&&num!=='1'&&(c.conf?c.conf==='quick':(num==='3'||num==='4'));
     c.p=c.isDone?'Done':c.maybe?'New':!c.open?'Waiting':c.urgent?'Urgent':given||((c.days===null||c.days>=5)?'High':'Normal');
-    c.rank=c.isDone?9:!c.open?8:c.p==='Urgent'?0:c.quick?1:c.p==='High'?2:3;c.vip=/vip|top 5/i.test(c.cust||'')||c.type==='vip'?0:1;
+    c.rank=c.isDone?9:!c.open?8:c.p==='Urgent'?0:c.quick?1:c.p==='High'?2:3;c.vip=/vip|top 5/i.test(c.cust||'')||c.type==='vip'||c.watch?0:1;
     return c});
 }
 function list(){
@@ -324,12 +350,15 @@ function list(){
     d:function(c){return -(c.days==null?999:c.days)},r:function(c){return -(c.days==null?999:c.days)}}[st.sort];
   return r.sort(function(a,b){var x=key(a),y=key(b);return (x<y?-1:x>y?1:(b.days||0)-(a.days||0))*st.dir});
 }
+function freshNote(){var el=$('fresh');if(!el)return;
+  var base=META.note||((META.draftsAt?'Drafts last written '+when(META.draftsAt)+'. ':'')+(META.mail&&META.mail.asAt?'Emails read '+mel({hour:'numeric',minute:'2-digit'},new Date(META.mail.asAt))+'. ':'')+(META.sendMode==='test'?'Test mode, customers get nothing.':''));
+  el.textContent=(Q.length?'Saving '+Q.length+(Q.length===1?' change':' changes')+'\u2026 ':'')+base}
 function sub(c){return [c.order,c.channel].filter(Boolean).join(' \u00b7 ')}
 function draw(){
   var h=+mel({hour:'numeric',hour12:false});
   $('hello').textContent='Good '+(h<12?'morning':h<18?'afternoon':'evening')+', Sophie.';
   $('today').textContent=mel({weekday:'long',day:'numeric',month:'long'});
-  $('fresh').textContent=META.note||((META.draftsAt?'Drafts last written '+when(META.draftsAt)+'. ':'')+(META.mail&&META.mail.asAt?'Emails read '+mel({hour:'numeric',minute:'2-digit'},new Date(META.mail.asAt))+'. ':'')+(META.sendMode==='test'?'Test mode, customers get nothing.':''));
+  freshNote();
   $('who').innerHTML=[['A','All'],['S','Sophie'],['L','Lola'],['V','Vance']].map(function(w){return '<button data-who="'+w[0]+'" aria-pressed="'+(st.who===w[0])+'"><span class="dot '+w[0]+'">'+(w[0]==='A'?ic('people'):w[1].charAt(0))+'</span>'+w[1]+'</button>'}).join('');
   $('nav').innerHTML=VIEWS.map(function(v){return '<button data-view="'+v[0]+'" title="'+esc(v[1])+'" aria-current="'+(st.view===v[0])+'">'+ic(v[0])+'<span>'+esc(v[1])+'</span><i>'+C.filter(function(c){return v[2](c)&&inWho(c)}).length+'</i></button>'}).join('');
   $('tiles').innerHTML=TILES.map(function(t){return '<button class="tile '+t[0]+'" data-view="'+t[0]+'" aria-pressed="'+(st.view===t[0])+'"><span class="ic">'+ic(t[0])+'</span><span><b>'+C.filter(function(c){return view(t[0])[2](c)&&inWho(c)}).length+'</b><em>'+esc(t[1])+'</em></span></button>'}).join('');
@@ -337,7 +366,7 @@ function draw(){
   var r=list();
   var q=queue();$('go').hidden=!q.length;$('go').innerHTML=ic('bolt')+'Power through '+q.length;
   $('listname').innerHTML=esc(view(st.view)[1])+'<i>'+r.length+'</i>';
-  $('rows').innerHTML=r.length?r.map(function(c){return '<tr data-id="'+esc(c.id)+'" tabindex="0" class="'+(st.sel===c.id?'sel':'')+'"><td><div class="cust">'+avatar(c)+'<div><b>'+esc(c.name)+(c.flag?'<span class="flagged">'+ic('flag')+'</span>':'')+'</b><small>'+esc(c.order||c.channel)+'</small></div></div></td><td class="n">'+esc(c.next)+'</td><td class="t-who">'+owner(c.owner)+'</td><td class="t-type"><span class="ty">'+ic(c.type)+esc(T[c.type]||'')+'</span></td><td>'+(c.quick?'<span class="chip Quick">'+ic('bolt')+'Quick</span>':'<span class="chip '+c.p+'">'+c.p+'</span>')+'</td><td class="days t-rec">'+c.rec+'</td><td class="days t-days">'+(c.days===null?'—':c.days===0?'Today':c.days+(c.days===1?' day':' days'))+'</td></tr>'}).join('')
+  $('rows').innerHTML=r.length?r.map(function(c){return '<tr data-id="'+esc(c.id)+'" tabindex="0" class="'+(st.sel===c.id?'sel':'')+'"><td><div class="cust">'+avatar(c)+'<div><b>'+esc(c.name)+(c.watch?'<span class="flagged" title="On the watch list">'+ic('watch')+'</span>':'')+'</b><small>'+esc(c.order||c.channel)+'</small></div></div></td><td class="n">'+esc(c.next)+'</td><td class="t-who">'+owner(c.owner)+'</td><td class="t-type"><span class="ty">'+ic(c.type)+esc(T[c.type]||'')+'</span></td><td>'+(c.quick?'<span class="chip Quick">'+ic('bolt')+'Quick</span>':'<span class="chip '+c.p+'">'+c.p+'</span>')+'</td><td class="days t-rec">'+c.rec+'</td><td class="days t-days">'+(c.days===null?'—':c.days===0?'Today':c.days+(c.days===1?' day':' days'))+'</td></tr>'}).join('')
     :'<tr><td colspan="7" class="empty">Nothing here'+(st.who==='A'?'':' for '+WHO[st.who])+'.</td></tr>';
   drawCase();
 }
@@ -374,7 +403,8 @@ function drawCase(msg,arm){
   if(c.draftObj&&c.draftObj.files&&c.mail&&c.draftObj.mailbox===c.mail.mailbox)hint.push('The draft has an attachment, and it goes with the reply.');
   var copyOnly=!social&&!canSend&&!c.isDone;
   if(copyOnly&&!META.demo)hint.push(META.sendMode==='off'?'Sending is switched off.':'This one can’t be sent from here. Copy it and email her'+(/@.+\./.test(c.contact)?' at '+esc(c.contact):'')+'.');
-  el.innerHTML=bar+(F&&msg?'<div class="toast ftoast" role="status">'+esc(msg)+'</div>':'')+'<div class="grip" id="grip" title="Drag to resize"></div><div class="cols"><div><header>'+avatar(c)+'<div><h3>'+esc(c.name)+'</h3><div class="meta">'+esc(sub(c))+'</div>'+(c.contact?'<div class="meta contact">'+esc(c.contact)+'</div>':'')+'</div><button class="x" data-act="close" aria-label="Close">'+ic('x')+'</button></header>'+
+  el.innerHTML=bar+(F&&msg?'<div class="toast ftoast" role="status">'+esc(msg)+'</div>':'')+'<div class="grip" id="grip" title="Drag to resize"></div><div class="cols"><div><header>'+avatar(c)+'<div><h3>'+esc(c.name)+'</h3><div class="meta">'+esc(sub(c))+'</div>'+(c.contact?'<div class="meta contact">'+esc(c.contact)+'</div>':'')+'</div><button class="x" data-act="close" aria-label="Close">'+ic('x')+'</button></header>'+snap(c)+
+    (c.watch?'<div class="call watchc"><h4>'+ic('watch')+'On the watch list</h4><p>'+esc(c.watch)+'</p></div>':'')+
     '<div class="tags">'+(c.quick?'<span class="chip Quick">'+ic('bolt')+'Quick</span>':'<span class="chip '+c.p+'">'+c.p+'</span>')+'<span class="chip">'+ic(c.type)+esc(T[c.type]||'')+'</span><span class="chip">'+(WHO[c.owner]||'')+'</span>'+(c.cust?'<span class="chip">'+esc(c.cust)+'</span>':'')+(c.untracked&&!c.maybe&&!c.listed?'<span class="chip High">New</span>':c.fresh?'<span class="chip High">Wrote back</span>':'')+'</div>'+
     (c.next?'<div class="call next"><h4>'+ic('tick')+'Next action</h4><p>'+esc(c.next)+'</p></div>':'')+
     (c.untracked&&thread?'':'<div class="call about"><h4>'+ic('spark')+'Summary</h4><p>'+esc(c.about)+'</p>'+(c.done?'<p class="hint">'+esc(c.done)+'</p>':'')+'</div>')+
@@ -386,12 +416,28 @@ function drawCase(msg,arm){
       '<div class="acts">'+sendBtns+
         (prof?'<a class="btn pri" data-act="copy" target="_blank" rel="noopener" href="'+esc(prof)+'">'+ic('copy')+'Copy and open '+(c.plat==='tt'?'TikTok':'Instagram')+'</a>':social||copyOnly?btn('copy','Copy reply',1):'')+
         (arm==='send'||arm==='again'?'':(c.fresh&&!c.untracked?btn('hide','No reply needed'):'')+btn('resolve',c.busy==='done'?'Saving…':(c.untracked&&!c.listed?'No reply needed':'Mark done')))+'</div>'+(msg&&!F?'<div class="toast" role="status">'+esc(msg)+'</div>':'')+'</div>')+
-    '<div class="links">'+links.map(function(l){return '<a target="_blank" rel="noopener" title="'+esc(l.label)+'" href="'+esc(l.url)+'">'+ic('open')+(l.kind==='outlook'?'Open in Outlook':LINKNAME[l.kind]||'Open link')+'</a>'}).join('')+'<button data-act="flag">'+ic('flag')+(c.flag?'Unflag':'Flag')+'</button></div></div></div>';
+    '<div class="links">'+(!social&&/@.+\./.test(c.contact)?'<a href="ms-outlook://" data-act="olk" title="Opens the Outlook app and copies her email address to search for">'+ic('open')+'Open in Outlook app</a>':'')+links.map(function(l){return '<a target="_blank" rel="noopener" title="'+esc(l.label)+'" href="'+esc(l.url)+'">'+ic('open')+(l.kind==='outlook'?'Outlook web: '+esc(String(l.label||'email').split(':')[0].replace(/"/g,'').trim().slice(0,28)):LINKNAME[l.kind]||'Open link')+'</a>'}).join('')+'<button data-act="watch">'+ic('watch')+(c.watch?'Take off watch list':'Add to watch list')+'</button></div>'+
+    '<button class="askc" data-act="claude">'+ic('claude')+'Ask Claude about this case</button></div></div>';
 }
+function money(n){return '$'+Number(n||0).toLocaleString('en-AU')}
+function snap(c){var k=ckey(c),x=k&&CUST[k];
+  if(!k)return META.demo?'':'<div class="snap"><p class="hint">No email or order number on this case, so Shopify can\u2019t look her up.</p></div>';
+  if(!x||x.loading)return '<div class="snap"><p class="hint">Looking her up in Shopify\u2026</p></div>';
+  if(x.err)return '<div class="snap"><p class="hint">Couldn\u2019t look her up in Shopify ('+esc(x.err)+').</p></div>';
+  var d=x.data;if(!d)return '<div class="snap"><p class="hint">Not a Shopify customer yet: no orders under '+esc(k.charAt(0)==='o'?'that order number':'this email')+'.</p></div>';
+  var since=d.since?mel({month:'short',year:'numeric',timeZone:'UTC'},new Date(d.since+'T00:00:00Z')):'\u2014';
+  if(d.oneOnly)return '<div class="snap"><p class="hint">Shopify only showed the order on this case, so her history isn\u2019t here. <a target="_blank" rel="noopener" href="'+esc(d.url)+'">Look her up in Shopify</a>.</p></div>';
+  var ro=!!d.recentOnly,lab=ro?' (60 days)':'';
+  return '<div class="snap"><div class="stats"><div class="stat '+(d.returning?'ret':ro?'':'new')+'"><b>'+(d.returning?'Returning':ro?'New?':'New')+'</b><span>'+(ro&&!d.returning?'check Shopify':'customer')+(d.vip?' \u00b7 VIP':'')+'</span></div><div class="stat"><b>'+d.orders+(d.more?'+':'')+'</b><span>'+(d.orders===1?'order':'orders')+lab+'</span></div><div class="stat"><b>'+money(d.spent)+'</b><span>spent'+lab+'</span></div><div class="stat when"><b>'+(ro?'\u2014':since)+'</b><span>first order</span></div></div>'+
+    (ro?'<p class="hint">Shopify was busy, so these are only her last 60 days, not her lifetime totals. Open in Shopify for the full history.</p>':'')+
+    (d.recent&&d.recent.length?'<div class="recent">'+d.recent.slice(0,3).map(function(o){return '<span><b>'+esc(o.name)+'</b> '+mel({day:'numeric',month:'short',timeZone:'UTC'},new Date(o.at+'T00:00:00Z'))+', '+money(o.total)+(o.cancelled?', cancelled':', '+esc(o.paid)+(o.sent?', '+esc(o.sent):''))+'</span>'}).join('')+'<a target="_blank" rel="noopener" href="'+esc(d.url)+'">'+ic('open')+'Open in Shopify</a></div>':'')+'</div>'}
 /* ---------- working on a case ---------- */
 function post(b){var k=cfg();b.key=k.key;return fetch(k.api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}).then(function(r){return r.json()}).then(function(d){if(!d.ok)throw new Error(d.error||'no answer');return d})}
 function redraw(c,msg,arm){if(st.sel===c.id)drawCase(msg,arm)}
+function lookup(c){var k=ckey(c);if(META.demo||!c||!k||CUST[k])return;CUST[k]={loading:true};
+  post({action:'hq.customer',contact:/@/.test(k)?k:'',order:k.charAt(0)==='o'?k.slice(1):''}).then(function(d){CUST[k]={data:d.customer};redraw(c)},function(e){CUST[k]={err:/scope|access|denied/i.test(e.message)?'Say HQ doesn\u2019t have permission to read customers yet':e.message};redraw(c)})}
 function openCase(c){
+  if(c)lookup(c);
   if(META.demo||c.loaded||c.loading||c.isDone||!/^[^@\s]+@[^@\s]+$/.test(c.contact))return;
   c.loading=true;c.loadErr='';redraw(c);
   post({action:'hq.open',contact:c.contact}).then(function(d){c.loading=false;c.loaded=true;c.thread=d.thread;c.older=d.older;c.draftObj=d.draft;c.draftCount=d.draftCount;redraw(c)},
@@ -413,15 +459,52 @@ function doSend(c,again){
     else if(/fetch|network|JSON|Load failed/i.test(e.message))redraw(c,'No answer came back, so it may have gone. Check Sent Items in Outlook before you press Send again.');
     else{c.nonce='';redraw(c,'Not sent. '+e.message+'.')}});
 }
+function pump(){if(QRUN||!Q.length){freshNote();return}QRUN=true;freshNote();var j=Q[0];
+  post(j.body).then(function(r){Q.shift();QRUN=false;if(j.ok)j.ok(r);pump()},function(e){QRUN=false;
+    if(/busy/i.test(e.message)&&(j.tries=(j.tries||0)+1)<6){setTimeout(pump,2000);return}
+    Q.shift();if(j.fail)j.fail(e);pump()})}
+function later(job){Q.push(job);pump()}
+window.addEventListener('beforeunload',function(e){if(Q.length){e.preventDefault();e.returnValue=''}});
+function showBanner(m){var b=$('banner');b.hidden=false;b.textContent=m}
+/* Mark done and No reply needed: the case leaves the list at once and is saved behind the scenes. If the save fails it comes back, with a note saying so. */
 function doClose(c,action){
   if(META.demo){if(st.focus){c.open=false;moveOn('Preview only. Nothing was saved.',1)}else redraw(c,'Preview only. Nothing was saved.');return}
-  c.busy='done';redraw(c);
-  post({action:action,case:ref(c),mailKey:c.mailKey||''}).then(function(){c.busy='';
-    if(action==='hq.hide'&&c.was){c.status=c.was;c.open=false;c.p='Waiting';c.fresh=false;c.next='Waiting.'}
-    else{c.isDone=true;c.open=false;c.p='Done';c.status='done'}
-    if(st.focus&&st.sel===c.id){moveOn(first(c)+' is sorted.',1);return}
-    st.sel=null;draw()},function(e){c.busy='';redraw(c,'Not saved. '+e.message+'.')});
-}
+  var was={status:c.status,open:c.open,p:c.p,isDone:c.isDone,next:c.next,fresh:c.fresh},hide=action==='hq.hide'&&c.was;
+  if(hide){c.status=c.was;c.open=false;c.p='Waiting';c.fresh=false;c.next='Waiting.'}else{c.isDone=true;c.open=false;c.p='Done';c.status='done'}
+  LOCAL[c.fkey]={t:Date.now(),kind:hide?'hide':'done',was:c.was||''};store('hq.local',LOCAL);
+  later({body:{action:action,case:ref(c),mailKey:c.mailKey||''},fail:function(e){delete LOCAL[c.fkey];store('hq.local',LOCAL);
+    var live=C.filter(function(x){return x.fkey===c.fkey})[0]||c;Object.assign(live,was);
+    showBanner('Couldn\u2019t save '+c.name+(hide?' as no reply needed':' as done')+' ('+e.message+'). It\u2019s back on the list.');draw()}});
+  var m=hide?first(c)+' is off the reply list.':first(c)+' is sorted.';
+  if(st.focus&&st.sel===c.id){moveOn(m,1);return}
+  st.sel=null;draw()}
+/* Watch list: shared, kept on the tracker's Watch tab */
+function doWatch(c){var k=wkey(c);if(!k){redraw(c,'This case has no email or @handle to put on the watch list.');return}
+  var on=!c.watch,why='';
+  if(on){why=prompt('Why are we watching '+c.name+'? (One line, everyone sees it.)','');if(why===null)return;why=why.trim()||'Keep a close eye on her.'}
+  var before=WATCH[k];if(on)WATCH[k]={key:k,name:c.name,why:why};else delete WATCH[k];
+  C.forEach(function(x){if(wkey(x)===k)x.watch=on?why:''});draw();
+  if(META.demo)return;
+  later({body:{action:'hq.watch',contact:k,name:c.name,why:why,on:on},fail:function(e){if(before)WATCH[k]=before;else delete WATCH[k];C.forEach(function(x){if(wkey(x)===k)x.watch=before?before.why:''});showBanner('The watch list didn\u2019t save ('+e.message+').');draw()}})}
+/* Ask Claude: copy the case, open the Claude customer service project in its own window beside this one, paste and ask */
+function claudeText(c){var x=CUST[ckey(c)],d=x&&x.data,L=[];
+  L.push('Help me with this Say The Label customer service case from Say HQ. Follow the customer service playbook in Google Drive (The Perrotts > Businesses > Say The Label > AI Context > Claude Context > customer-service > customer-service-run > customer-service-playbook.md). Check Shopify and Outlook yourself before you answer. Don\u2019t send, refund or change anything; draft only.','');
+  L.push('Customer: '+c.name+(c.contact?' ('+c.contact+')':''));if(c.order)L.push('Order: '+c.order);L.push('Channel: '+(c.channel||c.plat));
+  if(d)L.push('Shopify: '+(d.returning?'returning':'new')+' customer, '+d.orders+(d.orders===1?' order':' orders')+', '+money(d.spent)+' spent'+(d.vip?', VIP':''));
+  if(c.watch)L.push('On our watch list: '+c.watch);
+  if(c.about)L.push('Summary: '+c.about);if(c.done)L.push('Done so far: '+c.done);if(c.next)L.push('Next action: '+c.next);
+  var th=(c.thread||[]).slice(-6);if(th.length){L.push('','Conversation (newest last):');th.forEach(function(m){L.push('- '+m.from+', '+(m.when||when(m.at))+': '+String(m.text).replace(/\s+/g,' ').slice(0,700))})}
+  var r=replyText(c).trim();if(r)L.push('','Draft reply so far:',r);
+  L.push('','My question: ');return L.join('\n')}
+function claudeUrl(reset){var u=reset?'':store('hq.claudeUrl');
+  if(!u){u=prompt('Paste the link to your Claude customer service project. Open the project in Claude, copy the address bar, paste it here. It\u2019s saved on this computer only.',store('hq.claudeUrl')||'');
+    if(u===null)return '';u=u.trim();if(!/^https:\/\/claude\.ai\//.test(u)){alert('That isn\u2019t a claude.ai link, so nothing was saved.');return ''}store('hq.claudeUrl',u)}
+  return u}
+function askClaude(c){var u=claudeUrl(false);if(!u)return;
+  var w=Math.min(680,Math.round(screen.availWidth*.42)),left=(screen.availLeft||0)+screen.availWidth-w;
+  var win=window.open(u,'sayhq-claude','popup,width='+w+',height='+screen.availHeight+',left='+left+',top='+(screen.availTop||0));
+  var key=/Mac|iPhone|iPad/.test(navigator.platform)?'Cmd+V':'Ctrl+V';
+  (navigator.clipboard?navigator.clipboard.writeText(claudeText(c)):Promise.reject()).then(function(){redraw(c,'Copied the case. In the Claude window, press '+key+', add your question and send.'+(win?'':' (Your browser blocked the window: allow pop-ups for this page.)'))},function(){redraw(c,'Couldn\u2019t copy the case. Try the button again.')})}
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-view],[data-who],[data-s],[data-id],[data-act]');if(!b)return;
   var d=b.dataset,c=C.filter(function(x){return x.id===st.sel})[0];
@@ -430,7 +513,10 @@ document.addEventListener('click',function(e){
   else if(d.s){st.dir=st.sort===d.s?-st.dir:1;st.sort=d.s}
   else if(d.id){st.sel=d.id;draw();if(c!==C.filter(function(x){return x.id===d.id})[0])$('case').scrollTop=0;openCase(C.filter(function(x){return x.id===d.id})[0]);return}
   else if(d.act==='close')st.sel=null;
-  else if(d.act==='flag'){c.flag=!c.flag;var f=flags();if(c.flag)f[c.fkey]=1;else delete f[c.fkey];store('hq.flags',f)}
+  else if(d.act==='olk'){var em=c.contact;if(navigator.clipboard)navigator.clipboard.writeText(em).catch(function(){});setTimeout(function(){redraw(c,'Outlook is opening. Her email address is copied: click the search bar at the top of Outlook and paste it.')},60);return}
+  else if(d.act==='watch'){doWatch(c);return}
+  else if(d.act==='claude'){askClaude(c);return}
+  else if(d.act==='claudeurl'){if(claudeUrl(true))b.textContent='Claude project link saved on this computer.';return}
   else if(d.act==='none')return;
   else if(d.act==='go'){startFocus();return}
   else if(d.act==='share'){var k=cfg();if(!k)return;var link=location.origin+location.pathname+'#setup='+btoa(JSON.stringify({api:k.api,key:k.key}));
