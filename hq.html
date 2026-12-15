@@ -279,7 +279,7 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
     <div class="panel">
       <div class="bar">
         <h2 id="listname"></h2>
-        <div class="filters"><select id="plat" aria-label="Platform"><option value="">All platforms</option><option value="email">Email</option><option value="form">Contact form</option><option value="ig">Instagram</option><option value="tt">TikTok</option><option value="redo">Redo</option></select>
+        <div class="filters"><select id="plat" aria-label="Platform"><option value="">All platforms</option><option value="email">Email</option><option value="form">Contact form</option><option value="redo">Redo</option></select>
         <select id="when" aria-label="Received"><option value="">Any date</option><option value="1">Last 2 days</option><option value="6">Last 7 days</option><option value="old">Over 7 days ago</option></select>
         <select id="type" aria-label="Type"></select></div>
       </div>
@@ -353,7 +353,8 @@ function prep(d){
   var today=new Date(melDay()+'T00:00:00Z'),now=Date.now();WATCH={};(d.watch||[]).forEach(function(w){WATCH[w.key]=w});
   Object.keys(LOCAL).forEach(function(k){if(now-LOCAL[k].t>20*60*1000)delete LOCAL[k]});store('hq.local',LOCAL);
   var keep={};C.forEach(function(c){keep[c.fkey]=c});var selKey=(C.filter(function(c){return c.id===st.sel})[0]||{}).fkey;
-  C=(d.cases||[]).map(function(c){
+  /* Email only (Chris, 15 Dec 2026): Instagram and TikTok cases are not shown here. They stay on the tracker. */
+  C=(d.cases||[]).filter(function(c){return c.plat!=='ig'&&c.plat!=='tt'}).map(function(c){
     c.fkey=c.id.replace(/\|[od]\d+$/,'');var k=keep[c.fkey];if(k){c.edit=k.edit;c.sending=k.sending;c.nonce=k.nonce;if(k.mailKey===c.mailKey){c.thread=c.thread||k.thread;c.draftObj=k.draftObj;c.draftCount=k.draftCount;c.loaded=k.loaded}}if(selKey&&c.fkey===selKey)st.sel=c.id;var w=WATCH[wkey(c)];c.watch=w?(w.why||'On the watch list.'):'';
     var lo=LOCAL[c.fkey];if(lo&&c.status!=='done'){if(lo.kind==='done')c.status='done';else if(c.status==='reply'||c.status==='action'){c.status=lo.was||'wcust';c.fresh=false;c.next='Waiting.'}}
     c.next=String(c.next||'').replace(/^\s*(CHECK|URGENT):\s*/i,'').replace(/^[a-z]/,function(x){return x.toUpperCase()});
