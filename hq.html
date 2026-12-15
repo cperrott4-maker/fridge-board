@@ -225,8 +225,6 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
 .recent a{display:inline-flex;align-items:center;gap:6px;color:var(--sky-ink);text-decoration:none;font-weight:500;margin-top:3px}
 .recent a svg{width:13px;height:13px}
 .call.watchc{background:var(--blush)}.call.watchc h4{color:var(--blush-ink)}
-.askc{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:12px 0 2px;padding:11px 14px;border-radius:12px;background:var(--lilac);color:var(--lilac-ink);font-weight:700;text-align:center}
-.askc:hover{filter:brightness(.97)}
 @media (max-width:1100px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .share{display:block}.share+.share{margin-top:2px}
 .stat.when b{font-size:13px;white-space:normal;line-height:1.25}
@@ -243,6 +241,14 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
 .call.bad{background:var(--blush);border:1.5px solid var(--blush-ink);margin-top:0;margin-bottom:12px}.call.bad h4{color:var(--blush-ink)}
 .fbar button.pill.bad,.fbar button.pill.bad:hover{background:var(--blush-ink);border-color:var(--blush-ink);color:#fff;font-weight:700}.pill.bad{cursor:pointer}
 .pill.bad:hover,button.pill.bad:hover{background:#9A2F25;color:#fff}.chip.snd{margin-left:8px}.cust b .chip{vertical-align:middle;font-size:11.5px;padding:2px 9px}
+
+.onow h4 small{font-weight:500;color:var(--mute-ink);margin-left:8px;font-size:11.5px}
+.onow .ord{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:6px 0 0;font-size:13px}
+.onow .ord>span:not(.chip){color:var(--mute-ink);font-size:12.5px}
+.onow .ord i{flex-basis:100%;font-style:normal;color:var(--bad-ink,#9b2c2c);font-size:12.5px}
+.onow .ord a{display:inline-flex;align-items:center;gap:5px;color:var(--sky-ink);text-decoration:none;font-size:12.5px}
+.onow .ord a svg{width:12px;height:12px}
+.chip.hold{background:#fde8e8;color:#9b2c2c}.chip.ok{background:#e6f4ea;color:#1e6b3a}.chip.wait{background:#fff4d6;color:#7a5a00}.chip.off{background:#eee;color:#666}
 </style>
 </head><body>
 <!-- Holds no customer data: everything is fetched live, with a key, from the Fridge Board script (view=hq). Built by active/say-hq/build/build.py -->
@@ -264,7 +270,6 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
     <div class="lab">Show</div>
     <nav class="nav" id="nav"></nav>
     <button class="share" type="button" data-act="share">Use on another computer</button>
-    <button class="share" type="button" data-act="claudeurl">Change the Claude project link</button>
   </aside>
   <main>
     <div class="top"><div><h1 id="hello"></h1><p class="note" id="fresh"></p></div>
@@ -432,7 +437,6 @@ function drawCase(msg,arm){
   el.innerHTML=bar+(F&&msg?'<div class="toast ftoast" role="status">'+esc(msg)+'</div>':'')+'<div class="grip" id="grip" title="Drag to resize"></div><div class="cols"><div><header>'+avatar(c)+'<div><h3>'+esc(c.name)+'</h3><div class="meta">'+esc(sub(c))+'</div>'+(c.contact?'<div class="meta contact">'+esc(c.contact)+'</div>':'')+'</div><button class="x" data-act="close" aria-label="Close">'+ic('x')+'</button></header>'+snap(c)+
     (c.watch?'<div class="call watchc"><h4>'+ic('watch')+'On the watch list</h4><p>'+esc(c.watch)+'</p></div>':'')+
     '<div class="tags">'+(c.quick?'<span class="chip Quick">'+ic('bolt')+'Quick</span>':'<span class="chip '+c.p+'">'+c.p+'</span>')+'<span class="chip">'+ic(c.type)+esc(T[c.type]||'')+'</span><span class="chip">'+(WHO[c.owner]||'')+'</span>'+(c.cust?'<span class="chip">'+esc(c.cust)+'</span>':'')+(c.untracked&&!c.maybe&&!c.listed?'<span class="chip High">New</span>':c.fresh?'<span class="chip High">Wrote back</span>':'')+'</div>'+
-    '<button class="askc" data-act="claude">'+ic('claude')+'Ask Claude about this case</button>'+
     (c.next?'<div class="call next"><h4>'+ic('tick')+'Next action</h4><p>'+esc(c.next)+'</p></div>':'')+
     (c.untracked&&thread?'':'<div class="call about"><h4>'+ic('spark')+'Summary</h4><p>'+esc(c.about)+'</p>'+(c.done?'<p class="hint">'+esc(c.done)+'</p>':'')+'</div>')+
     (thread||c.loading||c.loadErr?'<div class="blk"><h4>'+ic(c.plat)+'Conversation</h4>'+(c.loading?'<p class="hint">Getting the emails…</p>':c.loadErr?'<p class="hint">Could not get the emails ('+esc(c.loadErr)+').</p>':'')+(c.older?'<p class="hint">'+c.older+' older emails are in Outlook.</p>':'')+thread+'</div>':'')+
@@ -443,11 +447,13 @@ function drawCase(msg,arm){
       '<div class="acts">'+sendBtns+
         (prof?'<a class="btn pri" data-act="copy" target="_blank" rel="noopener" href="'+esc(prof)+'">'+ic('copy')+'Copy and open '+(c.plat==='tt'?'TikTok':'Instagram')+'</a>':social||copyOnly?btn('copy','Copy reply',1):'')+
         (arm==='send'||arm==='again'?'':(c.fresh&&!c.untracked?btn('hide','No reply needed'):'')+btn('resolve',c.busy==='done'?'Saving…':(c.untracked&&!c.listed?'No reply needed':'Mark done')))+'</div>'+(msg&&!F?'<div class="toast" role="status">'+esc(msg)+'</div>':'')+'</div>')+
-    '<div class="links">'+(!social&&/@.+\./.test(c.contact)?'<a href="ms-outlook://" data-act="olk" title="Opens the Outlook app and copies her email address to search for">'+ic('open')+'Open in Outlook app</a>':'')+(!social&&META.sendFrom?'<a target="_blank" rel="noopener" title="Every reply goes out from here, so its Sent Items has them all" href="https://outlook.office.com/mail/'+encodeURIComponent(META.sendFrom).replace(/%40/g,'@')+'/">'+ic('open')+'Open '+esc(META.sendFrom.split('@')[0])+'@ in Outlook</a>':'')+links.filter(function(l){return l.kind!=='outlook'}).map(function(l){return '<a target="_blank" rel="noopener" title="'+esc(l.label)+'" href="'+esc(l.url)+'">'+ic('open')+(LINKNAME[l.kind]||'Open link')+'</a>'}).join('')+'<button data-act="watch">'+ic('watch')+(c.watch?'Take off watch list':'Add to watch list')+'</button></div>'+
+    '<div class="links">'+(!social&&/@.+\./.test(c.contact)?'<a href="ms-outlook://" data-act="olk" title="Opens the Outlook app and copies her email address to search for">'+ic('open')+'Open in Outlook app</a>':'')+(!social&&META.sendFrom?'<a target="_blank" rel="noopener" title="Every reply goes out from here, so its Sent Items has them all" href="https://outlook.office.com/mail/'+encodeURIComponent(META.sendFrom).replace(/%40/g,'@')+'/">'+ic('open')+'Open '+esc(META.sendFrom.split('@')[0])+'@ in Outlook</a>':'')+links.filter(function(l){return l.kind!=='outlook'}).map(function(l){return '<a target="_blank" rel="noopener" title="'+esc(l.label)+'" href="'+esc(l.url)+'">'+ic('open')+(LINKNAME[l.kind]||'Open link')+'</a>'}).join('')+(c.watch?'<button data-act="watch">'+ic('watch')+'Take off watch list</button>':'')+'</div>'+
     '</div></div>';
 }
 function money(n){return '$'+Number(n||0).toLocaleString('en-AU')}
-function snap(c){var k=ckey(c),x=k&&CUST[k];
+function onum(c){return (String(c.order||'').match(/\d{4,5}/)||[''])[0]}
+function xkey(c){var k=ckey(c);return k?k+'|'+onum(c):''}
+function snap(c){var k=ckey(c),x=k&&CUST[xkey(c)];
   if(!k)return META.demo?'':'<div class="snap"><p class="hint">No email or order number on this case, so Shopify can\u2019t look her up.</p></div>';
   if(!x||x.loading)return '<div class="snap"><p class="hint">Looking her up in Shopify\u2026</p></div>';
   if(x.err)return '<div class="snap"><p class="hint">Couldn\u2019t look her up in Shopify ('+esc(x.err)+').</p></div>';
@@ -457,12 +463,19 @@ function snap(c){var k=ckey(c),x=k&&CUST[k];
   var ro=!!d.recentOnly,lab=ro?' (60 days)':'';
   return '<div class="snap"><div class="stats"><div class="stat '+(d.returning?'ret':ro?'':'new')+'"><b>'+(d.returning?'Returning':ro?'New?':'New')+'</b><span>'+(ro&&!d.returning?'check Shopify':'customer')+(d.vip?' \u00b7 VIP':'')+'</span></div><div class="stat"><b>'+d.orders+(d.more?'+':'')+'</b><span>'+(d.orders===1?'order':'orders')+lab+'</span></div><div class="stat"><b>'+money(d.spent)+'</b><span>spent'+lab+'</span></div><div class="stat when"><b>'+(ro?'\u2014':since)+'</b><span>first order</span></div></div>'+
     (ro?'<p class="hint">Shopify was busy, so these are only her last 60 days, not her lifetime totals. Open in Shopify for the full history.</p>':'')+
-    (d.recent&&d.recent.length?'<div class="recent">'+d.recent.slice(0,3).map(function(o){return '<span><b>'+esc(o.name)+'</b> '+mel({day:'numeric',month:'short',timeZone:'UTC'},new Date(o.at+'T00:00:00Z'))+', '+money(o.total)+(o.cancelled?', cancelled':', '+esc(o.paid)+(o.sent?', '+esc(o.sent):''))+'</span>'}).join('')+'<a target="_blank" rel="noopener" href="'+esc(d.url)+'">'+ic('open')+'Open in Shopify</a></div>':'')+'</div>'}
+    (d.recent&&d.recent.length?'<div class="recent">'+d.recent.slice(0,3).map(function(o){return '<span><b>'+esc(o.name)+'</b> '+mel({day:'numeric',month:'short',timeZone:'UTC'},new Date(o.at+'T00:00:00Z'))+', '+money(o.total)+(o.cancelled?', cancelled':', '+esc(o.paid)+(o.sent?', '+esc(o.sent):''))+'</span>'}).join('')+'<a target="_blank" rel="noopener" href="'+esc(d.url)+'">'+ic('open')+'Open in Shopify</a></div>':'')+'</div>'+orderNow(d.now)}
+/* What Shopify says about her order right now: status, hold, tracking. Fetched when the case opens, never read from the row. */
+function orderNow(n){if(!n||!n.orders||!n.orders.length)return n&&n.asked?'<div class="call onow"><h4>'+ic('shp')+'Order now</h4><p class="hint">Shopify did not show order '+esc(n.asked)+' under her name in the last 60 days.</p></div>':'';
+  var dm=function(x){return x?mel({day:'numeric',month:'short',timeZone:'UTC'},new Date(x+'T00:00:00Z')):''};
+  return '<div class="call onow"><h4>'+ic('shp')+(n.forCase?'Order now':'Her latest orders')+'<small>from Shopify, '+esc(when(n.at))+'</small></h4>'+n.orders.map(function(o){
+    var st=o.cancelled?'Cancelled':o.hold?'On hold':o.delivered?'Delivered '+dm(o.delivered):o.sent==='fulfilled'?(o.parcel&&o.parcel!=='fulfilled'?o.parcel.charAt(0).toUpperCase()+o.parcel.slice(1):'Sent')+(o.shipped?', sent '+dm(o.shipped):''):o.sent==='unfulfilled'?'Not sent yet':o.sent.charAt(0).toUpperCase()+o.sent.slice(1);
+    var cls=o.cancelled?'off':o.hold?'hold':o.sent==='fulfilled'?'ok':'wait';
+    return '<p class="ord"><b>'+esc(o.name)+'</b><span class="chip '+cls+'">'+esc(st)+'</span><span>'+esc(o.paid)+', ordered '+dm(o.at)+'</span>'+(o.hold&&o.why?'<i>Hold: '+esc(o.why)+'</i>':'')+(o.track?(o.track.url?'<a target="_blank" rel="noopener" href="'+esc(o.track.url)+'">'+ic('open')+esc((o.track.company||'Tracking')+' '+o.track.number)+'</a>':'<span>'+esc((o.track.company||'Tracking')+' '+o.track.number)+'</span>'):'')+'</p>'}).join('')+'</div>'}
 /* ---------- working on a case ---------- */
 function post(b){var k=cfg();b.key=k.key;return fetch(k.api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}).then(function(r){return r.json()}).then(function(d){if(!d.ok)throw new Error(d.error||'no answer');return d})}
 function redraw(c,msg,arm){if(st.sel===c.id)drawCase(msg,arm)}
-function lookup(c){var k=ckey(c);if(META.demo||!c||!k||CUST[k])return;CUST[k]={loading:true};
-  post({action:'hq.customer',contact:/@/.test(k)?k:'',order:k.charAt(0)==='o'?k.slice(1):''}).then(function(d){CUST[k]={data:d.customer};redraw(c)},function(e){CUST[k]={err:/scope|access|denied/i.test(e.message)?'Say HQ doesn\u2019t have permission to read customers yet':e.message};redraw(c)})}
+function lookup(c){var k=ckey(c),xk=xkey(c);if(META.demo||!c||!k||CUST[xk])return;CUST[xk]={loading:true};
+  post({action:'hq.customer',contact:/@/.test(k)?k:'',order:onum(c)}).then(function(d){CUST[xk]={data:d.customer};redraw(c)},function(e){CUST[xk]={err:/scope|access|denied/i.test(e.message)?'Say HQ doesn\u2019t have permission to read customers yet':e.message};redraw(c)})}
 /* The next case is fetched while this one is open, so moving on shows it at once */
 function NF(){return C.filter(function(c){return c.sendErr}).length}
 function nextAfter(c){var r=list(),i=r.indexOf(c);return i>-1?(r[i+1]||null):null}
@@ -542,25 +555,6 @@ function doWatch(c){var k=wkey(c);if(!k){redraw(c,'This case has no email or @ha
   C.forEach(function(x){if(wkey(x)===k)x.watch=on?why:''});draw();
   if(META.demo)return;
   later({body:{action:'hq.watch',contact:k,name:c.name,why:why,on:on},fail:function(e){if(before)WATCH[k]=before;else delete WATCH[k];C.forEach(function(x){if(wkey(x)===k)x.watch=before?before.why:''});showBanner('The watch list didn\u2019t save ('+e.message+').');draw()}})}
-/* Ask Claude: copy the case, open the Claude customer service project in its own window beside this one, paste and ask */
-function claudeText(c){var x=CUST[ckey(c)],d=x&&x.data,L=[];
-  L.push('Help me with this Say The Label customer service case from Say HQ. Follow the customer service playbook in Google Drive (The Perrotts > Businesses > Say The Label > AI Context > Claude Context > customer-service > customer-service-run > customer-service-playbook.md). Check Shopify and Outlook yourself before you answer. Don\u2019t send, refund or change anything; draft only.','');
-  L.push('Customer: '+c.name+(c.contact?' ('+c.contact+')':''));if(c.order)L.push('Order: '+c.order);L.push('Channel: '+(c.channel||c.plat));
-  if(d)L.push('Shopify: '+(d.returning?'returning':'new')+' customer, '+d.orders+(d.orders===1?' order':' orders')+', '+money(d.spent)+' spent'+(d.vip?', VIP':''));
-  if(c.watch)L.push('On our watch list: '+c.watch);
-  if(c.about)L.push('Summary: '+c.about);if(c.done)L.push('Done so far: '+c.done);if(c.next)L.push('Next action: '+c.next);
-  var th=(c.thread||[]).slice(-6);if(th.length){L.push('','Conversation (newest last):');th.forEach(function(m){L.push('- '+m.from+', '+(m.when||when(m.at))+': '+String(m.text).replace(/\s+/g,' ').slice(0,700))})}
-  var r=replyText(c).trim();if(r)L.push('','Draft reply so far:',r);
-  L.push('','My question: ');return L.join('\n')}
-function claudeUrl(reset){var u=reset?'':store('hq.claudeUrl');
-  if(!u){u=prompt('Paste the link to your Claude customer service project. Open the project in Claude, copy the address bar, paste it here. It\u2019s saved on this computer only.',store('hq.claudeUrl')||'');
-    if(u===null)return '';u=u.trim();if(!/^https:\/\/claude\.ai\//.test(u)){alert('That isn\u2019t a claude.ai link, so nothing was saved.');return ''}store('hq.claudeUrl',u)}
-  return u}
-function askClaude(c){var u=claudeUrl(false);if(!u)return;
-  var w=Math.min(680,Math.round(screen.availWidth*.42)),left=(screen.availLeft||0)+screen.availWidth-w;
-  var win=window.open(u,'sayhq-claude','popup,width='+w+',height='+screen.availHeight+',left='+left+',top='+(screen.availTop||0));
-  var key=/Mac|iPhone|iPad/.test(navigator.platform)?'Cmd+V':'Ctrl+V';
-  (navigator.clipboard?navigator.clipboard.writeText(claudeText(c)):Promise.reject()).then(function(){redraw(c,'Copied the case. In the Claude window, press '+key+', add your question and send.'+(win?'':' (Your browser blocked the window: allow pop-ups for this page.)'))},function(){redraw(c,'Couldn\u2019t copy the case. Try the button again.')})}
 document.addEventListener('click',function(e){
   var t=e.target.closest('.tst');
   if(t){var ok=t.dataset.open&&byKey(t.dataset.open);untoast(t.dataset.toast);if(ok){st.focus=null;st.sel=ok.id;draw();openCase(ok)}return}
@@ -573,8 +567,6 @@ document.addEventListener('click',function(e){
   else if(d.act==='close')st.sel=null;
   else if(d.act==='olk'){var em=c.contact;if(navigator.clipboard)navigator.clipboard.writeText(em).catch(function(){});setTimeout(function(){redraw(c,'Outlook is opening. Her email address is copied: click the search bar at the top of Outlook and paste it.')},60);return}
   else if(d.act==='watch'){doWatch(c);return}
-  else if(d.act==='claude'){askClaude(c);return}
-  else if(d.act==='claudeurl'){if(claudeUrl(true))b.textContent='Claude project link saved on this computer.';return}
   else if(d.act==='none')return;
   else if(d.act==='go'){startFocus();return}
   else if(d.act==='share'){var k=cfg();if(!k)return;var link=location.origin+location.pathname+'#setup='+btoa(JSON.stringify({api:k.api,key:k.key}));
