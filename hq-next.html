@@ -248,8 +248,12 @@ var SIGN={S:'Warmly,\nSophie x',L:'Warmly,\nLola\nSay The Label 🩵'};
 function resign(text,w){var l=String(text||'').replace(/\s+$/,'').split('\n'),last=function(){return (l[l.length-1]||'').trim()},trim=function(){while(l.length&&!last())l.pop()};
   if(/^say the label\W*$/i.test(last())){l.pop();trim()}if(/^(sophie|lola)(\s+yencken)?[\sx\W]*$/i.test(last())){l.pop();trim()}if(/^(warmly|kind regards|thanks|cheers|love)[,\s]*$/i.test(last())){l.pop();trim()}
   return l.join('\n')+(l.length?'\n\n':'\n\n')+SIGN[w]}
+/* Outlook writes a picture as [cid:...] or [name.png]. An old draft holding one (a signature with Chris's name on it, 15 Dec 2026) is never used, text or attachment. */
+var PIC=/\[(cid:[^\]]+|[^\]\n]+\.(png|jpe?g|gif|heic|webp))\]/gi;
+function hasPic(s){return String(s||'').search(PIC)>-1}
+function okDraft(d){return d&&!hasPic(d.text)&&!/perrott/i.test(d.text||'')?d:null}
 function convOf(t){return CONV[t.email]||{}}
-function text(t){var e=EDIT[t.key];if(e!=null)return e;var f=FAILED[t.key];if(f&&f.text)return f.text;var d=convOf(t).draft;return t.draft||(t.status==='reply'&&!t.todo&&d&&d.text)||''}
+function text(t){var e=EDIT[t.key];if(e!=null)return e;var f=FAILED[t.key];if(f&&f.text)return f.text;var d=okDraft(convOf(t).draft);return t.draft||(t.status==='reply'&&!t.todo&&d&&d.text)||''}
 function seen(t){var m=(convOf(t).thread||[]).filter(function(x){return !x.us}).map(function(x){return x.at}).sort().pop()||'';return m>(t.inAt||'')?m:(t.inAt||'')}
 function canSend(t){return !!t.email&&(META.sendMode==='test'||META.sendMode==='live')}
 
@@ -261,7 +265,7 @@ function drawTicket(t){
   if(f)strip+='<div class="strip red">'+ic('flag')+'<div><b>Not sent.</b> '+esc(f.msg)+'<div class="acts"><button class="btn pri" data-act="resend">'+(f.again?'Send anyway':'Send again')+'</button><button class="btn" data-act="unflag">Dismiss</button></div></div></div>';
   if(t.yes&&!f)strip+='<div class="strip red">'+ic('flag')+'<div><b>Check before sending.</b> '+esc(t.yes)+'</div></div>';
   if(t.note&&t.status!=='solved')strip+='<div class="strip'+(t.status==='reply'?'':' grey')+'">'+ic('todo')+'<div><b>'+(t.todo?'To do.':t.status==='reply'?'Next.':'Waiting.')+'</b> '+esc(t.note)+'</div></div>';
-  var msgs=th.slice(cut).map(function(m){var by=m.us?whoSent(t,m.at):'';return '<div class="msg'+(m.us?' us':'')+'"><span class="av" aria-hidden="true">'+(m.us?(by?by.charAt(0):'S'):esc(first(t).charAt(0).toUpperCase()))+'</span><div><div class="by"><b>'+(m.us?(by?esc(by):'Say The Label'):esc(t.name))+'</b> · '+esc(stamp(m.at))+(m.files?' · has a photo or file, open it in Outlook':'')+'</div><div class="bub">'+esc(m.text)+'</div></div></div>'}).join('');
+  var msgs=th.slice(cut).map(function(m){var by=m.us?whoSent(t,m.at):'';return '<div class="msg'+(m.us?' us':'')+'"><span class="av" aria-hidden="true">'+(m.us?(by?by.charAt(0):'S'):esc(first(t).charAt(0).toUpperCase()))+'</span><div><div class="by"><b>'+(m.us?(by?esc(by):'Say The Label'):esc(t.name))+'</b> · '+esc(stamp(m.at))+(m.files?' · has a photo or file, open it in Outlook':'')+'</div><div class="bub">'+esc(String(m.text||'').replace(PIC,'(picture, open it in Outlook)'))+'</div></div></div>'}).join('');
   if(!msgs)msgs=c.loading||(!c.loaded&&t.email&&!c.err)?'<p class="hint">Getting the emails…</p>':c.err?'<p class="hint">Could not get the emails ('+esc(c.err)+'). <button class="lnk" data-act="reread">Try again</button></p>':'<p class="hint">'+(t.email?'No emails found.':'There is no email address on this one, so it cannot be answered from here.')+'</p>';
   var sg=signer(text(t),t.sign),who=esc(first(t)),foot='';
   if(st.arm&&canSend(t))foot='<b>Send to '+who+(META.sendMode==='test'?' (test)':'')+'?</b><span class="sp"></span><button class="btn" data-act="cancel">Not yet</button><button class="btn pri" data-act="yes" id="yes">'+ic('send')+(st.arm==='solved'?'Yes, send and solve':'Yes, send and set to Waiting')+'</button>';
@@ -340,7 +344,7 @@ function setStatus(t,status){var was=snapOf(t),r=list(),i=r.indexOf(t),sn=seen(t
 
 /* Send: the ticket moves on at once and the email goes out behind the scenes. It ends in a tick, or a red flag that stays. */
 function doSend(t,status,again){
-  var body=text(t).trim(),was=snapOf(t),r=list(),i=r.indexOf(t),c=convOf(t),d=c.draft,k=t.key,name=first(t),live=META.sendMode==='live',sn=seen(t);
+  var body=text(t).trim(),was=snapOf(t),r=list(),i=r.indexOf(t),c=convOf(t),d=okDraft(c.draft),k=t.key,name=first(t),live=META.sendMode==='live',sn=seen(t);
   if(SENDING[k])return;delete FAILED[k];store(PRE+'failed',FAILED);untoast('t'+k);SENDING[k]=1;EDIT[k]=body;
   var nonce=Date.now().toString(36)+Math.random().toString(36).slice(2,10),pri=(t.cases||[])[0]||{};
   var req={action:'hq.send',mailbox:t.mail?t.mail.mailbox:'',messageId:t.mail?t.mail.id:'',draftId:d?d.id:'',draftMailbox:d?d.mailbox:'',text:body,nonce:nonce,owner:signer(body,t.sign),again:!!again,untracked:pri.untracked!==false,
