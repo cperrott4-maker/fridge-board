@@ -230,6 +230,19 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
 @media (max-width:1100px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .share{display:block}.share+.share{margin-top:2px}
 .stat.when b{font-size:13px;white-space:normal;line-height:1.25}
+/* Background sending (Chris, 14 Dec 2026): messages at the bottom, a red flag on anything that did not go */
+#toasts{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;flex-direction:column;gap:8px;align-items:flex-end;max-width:min(440px,calc(100vw - 36px))}
+.tst{display:flex;align-items:flex-start;gap:9px;text-align:left;background:var(--slate);color:#fff;border-radius:12px;padding:11px 15px;font-weight:500;box-shadow:0 6px 24px rgba(32,36,46,.22);line-height:1.35}
+.tst svg{width:16px;height:16px;flex:none;margin-top:2px}
+.tst.ok{background:var(--ok);color:var(--ok-ink)}.tst.warn{background:var(--butter);color:var(--butter-ink)}.tst.bad{background:var(--blush-ink);color:#fff}
+.spin{width:14px;height:14px;flex:none;margin-top:3px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.pill.bad{background:var(--blush-ink);border-color:var(--blush-ink);color:#fff;font-weight:700}.pill.bad svg{color:#fff}
+.chip.bad{background:var(--blush-ink);color:#fff;margin-left:8px}
+.call.bad{background:var(--blush);border:1.5px solid var(--blush-ink);margin-top:0;margin-bottom:12px}.call.bad h4{color:var(--blush-ink)}
+.fbar button.pill.bad,.fbar button.pill.bad:hover{background:var(--blush-ink);border-color:var(--blush-ink);color:#fff;font-weight:700}.pill.bad{cursor:pointer}
+.pill.bad:hover,button.pill.bad:hover{background:#9A2F25;color:#fff}.chip.snd{margin-left:8px}.cust b .chip{vertical-align:middle;font-size:11.5px;padding:2px 9px}
 </style>
 </head><body>
 <!-- Holds no customer data: everything is fetched live, with a key, from the Fridge Board script (view=hq). Built by active/say-hq/build/build.py -->
@@ -255,7 +268,7 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
   </aside>
   <main>
     <div class="top"><div><h1 id="hello"></h1><p class="note" id="fresh"></p></div>
-      <div class="right"><button class="go" id="go" type="button" data-act="go" hidden></button><span class="pill"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg><span id="today"></span></span><button class="pill" id="refresh" type="button"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2 6M20 5v6h-6"/></svg>Refresh</button></div></div>
+      <div class="right"><button class="pill bad" id="failed" type="button" data-act="failedlist" hidden></button><button class="go" id="go" type="button" data-act="go" hidden></button><span class="pill"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg><span id="today"></span></span><button class="pill" id="refresh" type="button"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2 6M20 5v6h-6"/></svg>Refresh</button></div></div>
     <div class="banner" id="banner" hidden></div>
     <div class="tiles" id="tiles"></div>
     <div class="panel">
@@ -277,7 +290,9 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
     <p class="foot">Sophie has VIPs, decisions, product and styling. Lola has routine replies, refunds, returns and faulty items. Vance is Tracy and the warehouse.</p>
   </main>
   <section class="case" id="case" aria-label="Open case" hidden></section>
-</div></div>
+</div>
+<div id="toasts" aria-live="polite"></div>
+</div>
 
 <script>
 
@@ -291,19 +306,23 @@ var WHO={S:'Sophie',L:'Lola',V:'Vance'},PR={Urgent:0,High:1,Normal:2,Waiting:3,D
 /* Mark done / No reply needed are saved in the background, one at a time, so powering through never waits (Sophie, 7 Dec 2026).
    LOCAL remembers what was just closed here, so a reload that lands before the save finishes cannot bring it back. */
 var Q=[],QRUN=false,LOCAL=store('hq.local')||{};
+/* Sends go out in the background too (Chris, 14 Dec 2026). A send that fails is kept here, on this computer, so its red flag
+   survives a reload and stays until the reply is sent again or the flag is dismissed. */
+var FAILED=store('hq.failed')||{},TO={};
 var IC={today:"M3 11l9-8 9 8M5 10v10h14V10",all:"M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",reply:"M4 5h16v11H9l-5 4z",approve:"M9 12l2 2 4-4M12 3l8 3v6c0 5-3.500 7.500-8 9-4.500-1.500-8-4-8-9V6z",
  wh:"M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",faulty:"M12 4l9 16H3zM12 10v4M12 17h.01",redo:"M4 9h13l-3-3M20 15H7l3 3",wait:"M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z",flag:"M6 21V4h12l-2.500 4L18 12H6",done:"M8 12l3 3 5-6M12 3a9 9 0 100 18 9 9 0 000-18z",
  email:"M3 6h18v12H3zM3 7l9 6 9-6",form:"M6 3h9l4 4v14H6zM9 11h7M9 15h7",ig:"M8 3h8a5 5 0 015 5v8a5 5 0 01-5 5H8a5 5 0 01-5-5V8a5 5 0 015-5zM12 8a4 4 0 100 8 4 4 0 000-8M17 7h.01",tt:"M14 4v11a4 4 0 11-4-4M14 4c.500 3 2.500 4.500 5 4.500",
  vip:"M12 3l2.700 5.700 6.300.800-4.600 4.300 1.200 6.200-5.600-3.100L6.400 20l1.200-6.200L3 9.500l6.300-.800z",dec:"M9 12l2 2 4-4M12 3l8 3v6c0 5-3.500 7.500-8 9-4.500-1.500-8-4-8-9V6z",sty:"M12 8V7a2 2 0 112-2M12 8l9 7.500V18H3v-2.500z",per:"M12 20S4 15 4 9.500A4.200 4.200 0 0112 7a4.200 4.200 0 018 2.500C20 15 12 20 12 20z",
  rou:"M4 5h16v11H9l-5 4z",ref:"M12 3a9 9 0 100 18 9 9 0 000-18M14.500 9c-.500-1-1.400-1.500-2.500-1.500-1.500 0-2.500.800-2.500 2 0 2.800 5.200 1.600 5.200 4.500 0 1.200-1.100 2-2.700 2-1.300 0-2.300-.600-2.800-1.600M12 6v12",ret:"M4 9h13l-3-3M20 15H7l3 3",fau:"M12 4l9 16H3zM12 10v4M12 17h.01",
  ful:"M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8",inc:"M4 5h16v15H4zM9.500 10l5 5M14.500 10l-5 5",shp:"M2 6h12v10H2zM14 10h4l4 3v3h-8M7 19a2 2 0 100-4 2 2 0 000 4M18 19a2 2 0 100-4 2 2 0 000 4",
- bolt:"M13 3L5 14h6l-1 7 8-11h-6z",next:"M5 12h14M13 6l6 6-6 6",back:"M19 12H5M11 6l-6 6 6 6",send:"M21 3L10 14M21 3l-7 18-4-7-7-4z",copy:"M9 9h11v11H9zM5 15H4V4h11v1",open:"M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",tick:"M5 12l5 5 9-10",spark:"M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800zM19 16v4M17 18h4",x:"M6 6l12 12M18 6L6 18",watch:"M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6",claude:"M4 5h16v11H9l-5 4zM12 7.500l.900 2.100 2.100.900-2.100.900L12 13.500l-.900-2.100-2.100-.900 2.100-.900z",people:"M9 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7M3 20c0-3.500 2.500-5.500 6-5.500s6 2 6 5.500M16 4.500a3.500 3.500 0 010 6M17.500 14.800c2.200.700 3.500 2.500 3.500 5.200"};
+ failed:"M6 21V4h12l-2.500 4L18 12H6",bolt:"M13 3L5 14h6l-1 7 8-11h-6z",next:"M5 12h14M13 6l6 6-6 6",back:"M19 12H5M11 6l-6 6 6 6",send:"M21 3L10 14M21 3l-7 18-4-7-7-4z",copy:"M9 9h11v11H9zM5 15H4V4h11v1",open:"M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",tick:"M5 12l5 5 9-10",spark:"M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800zM19 16v4M17 18h4",x:"M6 6l12 12M18 6L6 18",watch:"M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6",claude:"M4 5h16v11H9l-5 4zM12 7.500l.900 2.100 2.100.900-2.100.900L12 13.500l-.900-2.100-2.100-.900 2.100-.900z",people:"M9 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7M3 20c0-3.500 2.500-5.500 6-5.500s6 2 6 5.500M16 4.500a3.500 3.500 0 010 6M17.500 14.800c2.200.700 3.500 2.500 3.500 5.200"};
 function ic(k){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(IC[k]||IC.rou)+'"/></svg>'}
 function avatar(c){var n=c.name.replace(/^@/,''),p=n.split(/[\s._]+/).filter(Boolean),t=(p[0]||'?').charAt(0)+(p[1]&&/[a-z]/i.test(p[1])?p[1].charAt(0):''),h=0;for(var i=0;i<n.length;i++)h=(h*31+n.charCodeAt(i))%997;
   return '<span class="av k'+h%5+'">'+esc(t.toUpperCase())+'<u title="'+esc(c.channel)+'">'+ic(c.plat)+'</u></span>'}
 function owner(w){return '<span class="own"><span class="dot '+w+'">'+(WHO[w]||'?').charAt(0)+'</span>'+(WHO[w]||'')+'</span>'}
 function live(c){return !c.isDone&&!c.maybe}
 var VIEWS=[
+ ['failed','Not sent',function(c){return !!c.sendErr}],
  ['today','My actions',function(c){return c.open}],
  ['all','All customer cases',live],
  ['reply','Needs reply',function(c){return c.status==='reply'&&live(c)}],
@@ -322,15 +341,18 @@ function inWho(c){return st.who==='A'||c.owner===st.who}
 function ckey(c){var e=String(c.contact||'').toLowerCase();return /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e)?e:((String(c.order||'').match(/\d{4,5}/)||[])[0]?'o'+String(c.order).match(/\d{4,5}/)[0]:'')}
 function wkey(c){var e=String(c.contact||'').toLowerCase();return e.charAt(0)==='@'||/@.+\./.test(e)?e:(c.handle?'@'+c.handle.toLowerCase():'')}
 
+/* ?test=1 on the address: every send from this tab is a test to Chris, even while sending is live for everyone else */
+var TESTTAB=new URLSearchParams(location.search).get('test')==='1';
 function prep(d){
-  META=d;T={};(d.types||[]).forEach(function(t){T[t[0]]=t[1]});
+  if(TESTTAB&&d.sendMode==='live')d.sendMode='test';META=d;T={};(d.types||[]).forEach(function(t){T[t[0]]=t[1]});
   var today=new Date(melDay()+'T00:00:00Z'),now=Date.now();WATCH={};(d.watch||[]).forEach(function(w){WATCH[w.key]=w});
   Object.keys(LOCAL).forEach(function(k){if(now-LOCAL[k].t>20*60*1000)delete LOCAL[k]});store('hq.local',LOCAL);
   var keep={};C.forEach(function(c){keep[c.fkey]=c});var selKey=(C.filter(function(c){return c.id===st.sel})[0]||{}).fkey;
   C=(d.cases||[]).map(function(c){
-    c.fkey=c.id.replace(/\|[od]\d+$/,'');var k=keep[c.fkey];if(k){c.edit=k.edit;if(k.mailKey===c.mailKey){c.thread=c.thread||k.thread;c.draftObj=k.draftObj;c.draftCount=k.draftCount;c.loaded=k.loaded}}if(selKey&&c.fkey===selKey)st.sel=c.id;var w=WATCH[wkey(c)];c.watch=w?(w.why||'On the watch list.'):'';
+    c.fkey=c.id.replace(/\|[od]\d+$/,'');var k=keep[c.fkey];if(k){c.edit=k.edit;c.sending=k.sending;c.nonce=k.nonce;if(k.mailKey===c.mailKey){c.thread=c.thread||k.thread;c.draftObj=k.draftObj;c.draftCount=k.draftCount;c.loaded=k.loaded}}if(selKey&&c.fkey===selKey)st.sel=c.id;var w=WATCH[wkey(c)];c.watch=w?(w.why||'On the watch list.'):'';
     var lo=LOCAL[c.fkey];if(lo&&c.status!=='done'){if(lo.kind==='done')c.status='done';else if(c.status==='reply'||c.status==='action'){c.status=lo.was||'wcust';c.fresh=false;c.next='Waiting.'}}
     c.next=String(c.next||'').replace(/^\s*(CHECK|URGENT):\s*/i,'').replace(/^[a-z]/,function(x){return x.toUpperCase()});
+    var fl=FAILED[c.fkey];if(fl){c.sendErr=fl.msg;c.sendAgain=!!fl.again;if(c.edit==null&&fl.text)c.edit=fl.text}
     c.isDone=c.status==='done';c.open=(c.status==='reply'||c.status==='action')&&!c.maybe;
     c.days=c.date?Math.round((today-new Date(c.date+'T00:00:00Z'))/864e5):null;
     c.rec=c.date?mel({day:'numeric',month:'short',timeZone:'UTC'},new Date(c.date+'T00:00:00Z')):'\u2014';
@@ -360,13 +382,15 @@ function draw(){
   $('today').textContent=mel({weekday:'long',day:'numeric',month:'long'});
   freshNote();
   $('who').innerHTML=[['A','All'],['S','Sophie'],['L','Lola'],['V','Vance']].map(function(w){return '<button data-who="'+w[0]+'" aria-pressed="'+(st.who===w[0])+'"><span class="dot '+w[0]+'">'+(w[0]==='A'?ic('people'):w[1].charAt(0))+'</span>'+w[1]+'</button>'}).join('');
-  $('nav').innerHTML=VIEWS.map(function(v){return '<button data-view="'+v[0]+'" title="'+esc(v[1])+'" aria-current="'+(st.view===v[0])+'">'+ic(v[0])+'<span>'+esc(v[1])+'</span><i>'+C.filter(function(c){return v[2](c)&&inWho(c)}).length+'</i></button>'}).join('');
+  var nf=C.filter(function(c){return c.sendErr}).length;if(st.view==='failed'&&!nf)st.view='today';
+  $('failed').hidden=!nf;$('failed').innerHTML=ic('flag')+nf+' not sent';
+  $('nav').innerHTML=VIEWS.filter(function(v){return v[0]!=='failed'||nf}).map(function(v){return '<button data-view="'+v[0]+'" title="'+esc(v[1])+'" aria-current="'+(st.view===v[0])+'">'+ic(v[0])+'<span>'+esc(v[1])+'</span><i>'+C.filter(function(c){return v[2](c)&&inWho(c)}).length+'</i></button>'}).join('');
   $('tiles').innerHTML=TILES.map(function(t){return '<button class="tile '+t[0]+'" data-view="'+t[0]+'" aria-pressed="'+(st.view===t[0])+'"><span class="ic">'+ic(t[0])+'</span><span><b>'+C.filter(function(c){return view(t[0])[2](c)&&inWho(c)}).length+'</b><em>'+esc(t[1])+'</em></span></button>'}).join('');
   $('type').innerHTML='<option value="">All types</option>'+Object.keys(T).map(function(k){return '<option value="'+k+'"'+(st.type===k?' selected':'')+'>'+esc(T[k])+'</option>'}).join('');
   var r=list();
   var q=queue();$('go').hidden=!q.length;$('go').innerHTML=ic('bolt')+'Power through '+q.length;
   $('listname').innerHTML=esc(view(st.view)[1])+'<i>'+r.length+'</i>';
-  $('rows').innerHTML=r.length?r.map(function(c){return '<tr data-id="'+esc(c.id)+'" tabindex="0" class="'+(st.sel===c.id?'sel':'')+'"><td><div class="cust">'+avatar(c)+'<div><b>'+esc(c.name)+(c.watch?'<span class="flagged" title="On the watch list">'+ic('watch')+'</span>':'')+'</b><small>'+esc(c.order||c.channel)+'</small></div></div></td><td class="n">'+esc(c.next)+'</td><td class="t-who">'+owner(c.owner)+'</td><td class="t-type"><span class="ty">'+ic(c.type)+esc(T[c.type]||'')+'</span></td><td>'+(c.quick?'<span class="chip Quick">'+ic('bolt')+'Quick</span>':'<span class="chip '+c.p+'">'+c.p+'</span>')+'</td><td class="days t-rec">'+c.rec+'</td><td class="days t-days">'+(c.days===null?'—':c.days===0?'Today':c.days+(c.days===1?' day':' days'))+'</td></tr>'}).join('')
+  $('rows').innerHTML=r.length?r.map(function(c){return '<tr data-id="'+esc(c.id)+'" tabindex="0" class="'+(st.sel===c.id?'sel':'')+'"><td><div class="cust">'+avatar(c)+'<div><b>'+esc(c.name)+(c.watch?'<span class="flagged" title="On the watch list">'+ic('watch')+'</span>':'')+(c.sendErr?'<span class="chip bad">'+ic('flag')+'Not sent</span>':c.sending?'<span class="chip snd">Sending\u2026</span>':'')+'</b><small>'+esc(c.order||c.channel)+'</small></div></div></td><td class="n">'+esc(c.next)+'</td><td class="t-who">'+owner(c.owner)+'</td><td class="t-type"><span class="ty">'+ic(c.type)+esc(T[c.type]||'')+'</span></td><td>'+(c.quick?'<span class="chip Quick">'+ic('bolt')+'Quick</span>':'<span class="chip '+c.p+'">'+c.p+'</span>')+'</td><td class="days t-rec">'+c.rec+'</td><td class="days t-days">'+(c.days===null?'—':c.days===0?'Today':c.days+(c.days===1?' day':' days'))+'</td></tr>'}).join('')
     :'<tr><td colspan="7" class="empty">Nothing here'+(st.who==='A'?'':' for '+WHO[st.who])+'.</td></tr>';
   drawCase();
 }
@@ -390,15 +414,17 @@ function signer(t,o){var l=String(t||'').trim().split('\n').filter(function(x){r
 function drawCase(msg,arm){
   var c=C.filter(function(x){return x.id===st.sel})[0],el=$('case');
   $('app').classList.toggle('open',!!c);$('app').classList.toggle('focus',!!st.focus);el.hidden=!c;if(!c)return;
-  var F=st.focus,bar=F?'<div class="fbar"><button data-act="unfocus">'+ic('x')+'Finish</button><div class="prog"><b>'+(F.at+1)+' of '+F.keys.length+'</b><span>'+GROUP[Math.min(c.rank,3)]+'</span><i><u style="width:'+Math.round(F.at/F.keys.length*100)+'%"></u></i></div><button data-act="prev"'+(F.at?'':' disabled')+'>'+ic('back')+'Back</button><button data-act="skip">Skip'+ic('next')+'</button></div>':'';
+  var F=st.focus,bar=F?'<div class="fbar"><button data-act="unfocus">'+ic('x')+'Finish</button><div class="prog"><b>'+(F.at+1)+' of '+F.keys.length+'</b><span>'+GROUP[Math.min(c.rank,3)]+'</span>'+(NF()?'<button class="pill bad" data-act="failedlist">'+ic('flag')+NF()+' not sent</button>':'')+'<i><u style="width:'+Math.round(F.at/F.keys.length*100)+'%"></u></i></div><button data-act="prev"'+(F.at?'':' disabled')+'>'+ic('back')+'Back</button><button data-act="skip">Skip'+ic('next')+'</button></div>':'';
   var social=c.plat==='ig'||c.plat==='tt',links=(c.links||[]).filter(function(l){return l.url}),mode=META.demo?'demo':META.sendMode;
-  var canSend=!social&&!c.isDone&&(mode==='demo'||(c.mail&&(mode==='test'||mode==='live'))),prof=social&&c.chat?c.chat:social&&c.handle?'https://www.'+(c.plat==='tt'?'tiktok.com/@':'instagram.com/')+encodeURIComponent(c.handle):'';
+  var hasEmail=/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(c.contact||'');
+  var canSend=!social&&!c.isDone&&(mode==='demo'||((c.mail||hasEmail)&&(mode==='test'||mode==='live'))),prof=social&&c.chat?c.chat:social&&c.handle?'https://www.'+(c.plat==='tt'?'tiktok.com/@':'instagram.com/')+encodeURIComponent(c.handle):'';
   var thread=(c.thread||[]).map(function(m){return '<div class="msg'+(m.us?' us':'')+'"><small>'+esc(m.from)+', '+esc(m.when||when(m.at))+(m.files?', has an attachment':'')+'</small>'+esc(m.text)+'</div>'}).join('');
-  var BI={send:'send',send2:'send',again:'send',copy:'copy',resolve:'tick'},btn=function(act,label,pri){return '<button class="btn'+(pri?' pri':'')+'" data-act="'+act+'"'+(c.busy?' disabled':'')+'>'+(BI[act]?ic(BI[act]):'')+label+'</button>'},sendBtns='';
-  if(canSend)sendBtns=c.busy==='send'?btn('none','Sending…',1):arm==='send'?btn('send2',mode==='live'?'Yes, send to '+esc(first(c)):'Yes, send the test',1)+btn('cancel','Not yet'):arm==='again'?btn('again','Send anyway',1)+btn('cancel','Leave it'):btn('send','Send',1);
+  var BI={send:'send',send2:'send',again:'send',copy:'copy',resolve:'tick'},btn=function(act,label,pri){return '<button class="btn'+(pri?' pri':'')+'" data-act="'+act+'"'+(c.busy||c.sending?' disabled':'')+'>'+(BI[act]?ic(BI[act]):'')+label+'</button>'},sendBtns='';
+  if(canSend)sendBtns=c.sending?btn('none','Sending…',1):c.sendErr?'':arm==='send'?btn('send2',mode==='live'?'Yes, send to '+esc(first(c)):'Yes, send the test',1)+btn('cancel','Not yet'):arm==='again'?btn('again','Send anyway',1)+btn('cancel','Leave it'):btn('send','Send',1);
   var hint=[];
   if(mode==='test'&&canSend)hint.push('Test mode. This goes to '+esc(META.testTo)+', not to the customer.');
   else if(mode==='live'&&canSend)hint.push('Goes out from customers@.');
+  if(canSend&&!c.mail&&mode!=='demo')hint.push('She has not emailed in the last few weeks, so this is sent as a reply to her last email if there is one, or as a new email.');
   if(c.draftCount>1)hint.push(c.draftCount+' drafts are waiting for this customer. This is the newest one.');
   if(c.draftObj&&c.draftObj.files&&c.mail&&c.draftObj.mailbox===c.mail.mailbox)hint.push('The draft has an attachment, and it goes with the reply.');
   var copyOnly=!social&&!canSend&&!c.isDone;
@@ -410,14 +436,14 @@ function drawCase(msg,arm){
     (c.next?'<div class="call next"><h4>'+ic('tick')+'Next action</h4><p>'+esc(c.next)+'</p></div>':'')+
     (c.untracked&&thread?'':'<div class="call about"><h4>'+ic('spark')+'Summary</h4><p>'+esc(c.about)+'</p>'+(c.done?'<p class="hint">'+esc(c.done)+'</p>':'')+'</div>')+
     (thread||c.loading||c.loadErr?'<div class="blk"><h4>'+ic(c.plat)+'Conversation</h4>'+(c.loading?'<p class="hint">Getting the emails…</p>':c.loadErr?'<p class="hint">Could not get the emails ('+esc(c.loadErr)+').</p>':'')+(c.older?'<p class="hint">'+c.older+' older emails are in Outlook.</p>':'')+thread+'</div>':'')+
-    '</div><div>'+(c.yes?'<div class="call yes"><h4>'+ic('approve')+'Needs your yes</h4><p>'+esc(c.yes)+'</p></div>':'')+(c.isDone?'':'<div class="blk"><h4>'+ic('reply')+'Your reply</h4>'+
+    '</div><div>'+(c.sendErr?'<div class="call bad"><h4>'+ic('flag')+'Not sent</h4><p>'+esc(c.sendErr)+'</p><div class="acts"><button class="btn pri" data-act="resend">'+ic('send')+(c.sendAgain?'Send anyway':'Send again')+'</button><button class="btn" data-act="unflag">Dismiss</button></div></div>':'')+(c.yes?'<div class="call yes"><h4>'+ic('approve')+'Needs your yes</h4><p>'+esc(c.yes)+'</p></div>':'')+(c.isDone?'':'<div class="blk"><h4>'+ic('reply')+'Your reply</h4>'+
       (social||canSend||copyOnly?'<textarea id="reply" aria-label="Your reply" placeholder="'+(social?'Write the reply here, then copy it and open the profile.':'Write the reply here.')+'">'+esc(replyText(c))+'</textarea>':'')+
       (canSend?'<div class="sign"><small>Signature added when you send</small><img id="sign" alt="Signature: '+signer(replyText(c),c.owner)+'" src="sig/'+signer(replyText(c),c.owner)+'.png" onerror="this.parentNode.hidden=true"></div>':'')+
       (hint.length?'<p class="hint" style="margin-top:8px">'+hint.join(' ')+'</p>':'')+
       '<div class="acts">'+sendBtns+
         (prof?'<a class="btn pri" data-act="copy" target="_blank" rel="noopener" href="'+esc(prof)+'">'+ic('copy')+'Copy and open '+(c.plat==='tt'?'TikTok':'Instagram')+'</a>':social||copyOnly?btn('copy','Copy reply',1):'')+
         (arm==='send'||arm==='again'?'':(c.fresh&&!c.untracked?btn('hide','No reply needed'):'')+btn('resolve',c.busy==='done'?'Saving…':(c.untracked&&!c.listed?'No reply needed':'Mark done')))+'</div>'+(msg&&!F?'<div class="toast" role="status">'+esc(msg)+'</div>':'')+'</div>')+
-    '<div class="links">'+(!social&&/@.+\./.test(c.contact)?'<a href="ms-outlook://" data-act="olk" title="Opens the Outlook app and copies her email address to search for">'+ic('open')+'Open in Outlook app</a>':'')+links.map(function(l){return '<a target="_blank" rel="noopener" title="'+esc(l.label)+'" href="'+esc(l.url)+'">'+ic('open')+(l.kind==='outlook'?'Outlook web: '+esc(String(l.label||'email').split(':')[0].replace(/"/g,'').trim().slice(0,28)):LINKNAME[l.kind]||'Open link')+'</a>'}).join('')+'<button data-act="watch">'+ic('watch')+(c.watch?'Take off watch list':'Add to watch list')+'</button></div>'+
+    '<div class="links">'+(!social&&/@.+\./.test(c.contact)?'<a href="ms-outlook://" data-act="olk" title="Opens the Outlook app and copies her email address to search for">'+ic('open')+'Open in Outlook app</a>':'')+(!social&&META.sendFrom?'<a target="_blank" rel="noopener" title="Every reply goes out from here, so its Sent Items has them all" href="https://outlook.office.com/mail/'+encodeURIComponent(META.sendFrom).replace(/%40/g,'@')+'/">'+ic('open')+'Open '+esc(META.sendFrom.split('@')[0])+'@ in Outlook</a>':'')+links.filter(function(l){return l.kind!=='outlook'}).map(function(l){return '<a target="_blank" rel="noopener" title="'+esc(l.label)+'" href="'+esc(l.url)+'">'+ic('open')+(LINKNAME[l.kind]||'Open link')+'</a>'}).join('')+'<button data-act="watch">'+ic('watch')+(c.watch?'Take off watch list':'Add to watch list')+'</button></div>'+
     '</div></div>';
 }
 function money(n){return '$'+Number(n||0).toLocaleString('en-AU')}
@@ -437,8 +463,14 @@ function post(b){var k=cfg();b.key=k.key;return fetch(k.api,{method:'POST',heade
 function redraw(c,msg,arm){if(st.sel===c.id)drawCase(msg,arm)}
 function lookup(c){var k=ckey(c);if(META.demo||!c||!k||CUST[k])return;CUST[k]={loading:true};
   post({action:'hq.customer',contact:/@/.test(k)?k:'',order:k.charAt(0)==='o'?k.slice(1):''}).then(function(d){CUST[k]={data:d.customer};redraw(c)},function(e){CUST[k]={err:/scope|access|denied/i.test(e.message)?'Say HQ doesn\u2019t have permission to read customers yet':e.message};redraw(c)})}
-function openCase(c){
-  if(c)lookup(c);
+/* The next case is fetched while this one is open, so moving on shows it at once */
+function NF(){return C.filter(function(c){return c.sendErr}).length}
+function nextAfter(c){var r=list(),i=r.indexOf(c);return i>-1?(r[i+1]||null):null}
+function prefetch(c){var n=null,f=st.focus;
+  if(f){for(var i=f.at+1;i<f.keys.length;i++){var x=byKey(f.keys[i]);if(x&&x.open){n=x;break}}}else n=nextAfter(c);
+  if(n&&!META.demo)setTimeout(function(){openCase(n,true)},250)}
+function openCase(c,pre){
+  if(!c)return;lookup(c);if(!pre)prefetch(c);
   if(META.demo||c.loaded||c.loading||c.isDone||!/^[^@\s]+@[^@\s]+$/.test(c.contact))return;
   c.loading=true;c.loadErr='';redraw(c);
   post({action:'hq.open',contact:c.contact}).then(function(d){c.loading=false;c.loaded=true;c.thread=d.thread;c.older=d.older;c.draftObj=d.draft;c.draftCount=d.draftCount;redraw(c)},
@@ -446,19 +478,42 @@ function openCase(c){
 }
 function ref(c){return {order:c.order,contact:c.contact||(c.handle?'@'+c.handle:''),name:c.name,untracked:!!c.untracked}}
 function nonce(){return Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
+/* Small messages at the bottom of the screen: sending, sent, not sent. A red one stays until it is clicked. */
+function toast(id,text,kind,openKey){var el=TO[id];if(!el){el=TO[id]=document.createElement('button');el.type='button';$('toasts').appendChild(el)}
+  clearTimeout(el._t);el.className='tst '+kind;el.dataset.toast=id;el.dataset.open=openKey||'';
+  el.innerHTML=(kind==='busy'?'<i class="spin"></i>':ic(kind==='ok'?'tick':'flag'))+'<span>'+esc(text)+'</span>';
+  if(kind==='ok')el._t=setTimeout(function(){untoast(id)},7000)}
+function untoast(id){var el=TO[id];if(el){clearTimeout(el._t);el.remove();delete TO[id]}}
+function setFail(c,msg,again,text){c.sendErr=msg;c.sendAgain=!!again;FAILED[c.fkey]={t:Date.now(),msg:msg,again:!!again,text:text,name:c.name};store('hq.failed',FAILED)}
+function clearFail(c){c.sendErr='';c.sendAgain=false;delete FAILED[c.fkey];store('hq.failed',FAILED);untoast('s'+c.fkey)}
+/* Send: the case moves on at once and the email goes out behind the scenes, one at a time. It ends in a tick, or in a red
+   flag that stays on the case (and in the count at the top) until it is sent again or dismissed. Never silently. */
 function doSend(c,again){
   var text=replyText(c).trim();if(!text){redraw(c,'Write a reply first.');return}
   if(META.demo){if(st.focus){c.open=false;moveOn('Preview only. Nothing was sent to '+first(c)+'.',1)}else redraw(c,'Preview only. Nothing was sent.');return}
-  c.busy='send';redraw(c);c.nonce=c.nonce||nonce();
-  var d=c.draftObj;
-  post({action:'hq.send',mailbox:c.mail.mailbox,messageId:c.mail.id,draftId:d?d.id:'',draftMailbox:d?d.mailbox:'',text:text,nonce:c.nonce,owner:c.owner,again:!!again,untracked:!!c.untracked,case:ref(c)}).then(function(r){
-    c.busy='';c.nonce='';
-    if(r.mode==='test'){var tm=(r.warning?r.warning+' ':'')+'Test sent to '+r.to+'. '+first(c)+' got nothing.';if(st.focus&&st.sel===c.id)moveOn(tm,1);else redraw(c,tm);return}
-    c.status='wcust';c.open=false;c.p='Waiting';c.fresh=false;c.next='Wait for her reply.';c.loaded=false;c.edit=null;c.draft='';c.draftObj=null;if(st.focus&&st.sel===c.id){moveOn(r.warning||'Sent to '+r.to+'.',1);return}draw();redraw(c,r.warning||'Sent to '+r.to+'.');
-  },function(e){c.busy='';
-    if(/^ANSWERED /.test(e.message)){c.nonce='';redraw(c,'Already answered '+e.message.slice(9)+'. Send this one as well?','again')}
-    else if(/fetch|network|JSON|Load failed/i.test(e.message))redraw(c,'No answer came back, so it may have gone. Check Sent Items in Outlook before you press Send again.');
-    else{c.nonce='';redraw(c,'Not sent. '+e.message+'.')}});
+  if(c.sending)return;
+  var live=META.sendMode==='live',d=c.draftObj,name=first(c),key=c.fkey,tid='s'+key,nx=st.focus?null:nextAfter(c);
+  var was={status:c.status,open:c.open,p:c.p,next:c.next,fresh:c.fresh};
+  clearFail(c);c.sending=true;c.edit=text;c.nonce=c.nonce||nonce();
+  var body={action:'hq.send',mailbox:c.mail?c.mail.mailbox:'',messageId:c.mail?c.mail.id:'',draftId:d?d.id:'',draftMailbox:d?d.mailbox:'',text:text,nonce:c.nonce,owner:c.owner,again:!!again,untracked:!!c.untracked,case:ref(c),test:TESTTAB};
+  if(live){c.status='wcust';c.open=false;c.p='Waiting';c.fresh=false;c.next='Sending your reply…';LOCAL[key]={t:Date.now(),kind:'sent',was:'wcust'};store('hq.local',LOCAL)}
+  var gone=function(x,r){x.sending=false;x.nonce='';x.status='wcust';x.open=false;x.p='Waiting';x.fresh=false;x.next='Wait for her reply.';x.loaded=false;x.edit=null;x.draft='';x.draftObj=null;
+    LOCAL[key]={t:Date.now(),kind:'sent',was:'wcust'};store('hq.local',LOCAL)};
+  toast(tid,'Sending to '+name+'…','busy');
+  later({body:body,ok:function(r){var x=byKey(key)||c,took=r.ms?' in '+Math.max(1,Math.round(r.ms/1000))+'s':'';
+      if(r.mode==='test'){x.sending=false;x.nonce='';toast(tid,'Test sent to '+r.to+took+'. '+name+' got nothing.'+(r.warning?' '+r.warning:''),r.warning?'warn':'ok')}
+      else{gone(x,r);toast(tid,r.warning?r.warning+' ('+name+')':'Sent to '+name+(r.how==='new'?' as a new email':''),r.warning?'warn':'ok')}
+      draw()},
+    fail:function(e){var x=byKey(key)||c,m=String(e.message||e),msg,anyway=false;
+      if(/already sent/i.test(m)){gone(x);toast(tid,'It had already gone to '+name+'.','ok');draw();return}   // the first try did go; only its answer was lost
+      x.sending=false;if(live){Object.assign(x,was);delete LOCAL[key];store('hq.local',LOCAL)}
+      if(/^ANSWERED /.test(m)){x.nonce='';anyway=true;msg='Already answered '+m.slice(9)+'. Send this one as well?'}
+      else if(/busy/i.test(m)){x.nonce='';msg='Say HQ was busy and gave up, so nothing was sent.'}
+      else if(/fetch|network|JSON|Load failed|HTTP \d/i.test(m))msg='No answer came back, so it may or may not have gone. Send again: it cannot go twice.';
+      else{x.nonce='';msg=m.charAt(0).toUpperCase()+m.slice(1)+'.'}
+      setFail(x,msg,anyway,text);toast(tid,'Not sent to '+name+'. '+msg,'bad',key);draw()}});
+  if(st.focus&&st.sel===c.id){moveOn('',1);return}
+  st.sel=nx?nx.id:null;draw();if(nx){$('case').scrollTop=0;openCase(nx)}
 }
 function pump(){if(QRUN||!Q.length){freshNote();return}QRUN=true;freshNote();var j=Q[0];
   post(j.body).then(function(r){Q.shift();QRUN=false;if(j.ok)j.ok(r);pump()},function(e){QRUN=false;
@@ -507,6 +562,8 @@ function askClaude(c){var u=claudeUrl(false);if(!u)return;
   var key=/Mac|iPhone|iPad/.test(navigator.platform)?'Cmd+V':'Ctrl+V';
   (navigator.clipboard?navigator.clipboard.writeText(claudeText(c)):Promise.reject()).then(function(){redraw(c,'Copied the case. In the Claude window, press '+key+', add your question and send.'+(win?'':' (Your browser blocked the window: allow pop-ups for this page.)'))},function(){redraw(c,'Couldn\u2019t copy the case. Try the button again.')})}
 document.addEventListener('click',function(e){
+  var t=e.target.closest('.tst');
+  if(t){var ok=t.dataset.open&&byKey(t.dataset.open);untoast(t.dataset.toast);if(ok){st.focus=null;st.sel=ok.id;draw();openCase(ok)}return}
   var b=e.target.closest('[data-view],[data-who],[data-s],[data-id],[data-act]');if(!b)return;
   var d=b.dataset,c=C.filter(function(x){return x.id===st.sel})[0];
   if(d.view)st.view=d.view;
@@ -528,6 +585,9 @@ document.addEventListener('click',function(e){
   else if(d.act==='send'){drawCase('','send');return}
   else if(d.act==='cancel'){drawCase();return}
   else if(d.act==='send2'||d.act==='again'){doSend(c,d.act==='again');return}
+  else if(d.act==='resend'){doSend(c,c.sendAgain);return}
+  else if(d.act==='unflag'){clearFail(c)}
+  else if(d.act==='failedlist'){st.focus=null;st.sel=null;st.view='failed'}
   else if(d.act==='resolve'){doClose(c,'hq.done');return}
   else if(d.act==='hide'){doClose(c,'hq.hide');return}
   else if(d.act==='copy'){var ta=$('reply');
@@ -578,11 +638,12 @@ $('setup-form').addEventListener('submit',function(e){e.preventDefault();
 /* Refresh: ask the script to re-read all three mailboxes now (about 30 seconds), then reload the list */
 $('refresh').addEventListener('click',function(){var b=this,lab=b.lastChild,c=cfg();if(b.disabled)return;
   if(!c||new URLSearchParams(location.search).get('demo')){load(false);return}
-  b.disabled=true;lab.nodeValue='Checking\u2026';$('fresh').textContent='Checking all three mailboxes for new emails. This takes about 30 seconds\u2026';
+  b.disabled=true;lab.nodeValue='Checking\u2026';$('fresh').textContent='Checking the mailboxes for new emails. This takes about 30 seconds\u2026';
   var done=function(){b.disabled=false;lab.nodeValue='Refresh'};
   post({action:'refresh',which:'work'}).catch(function(){}).then(function(){return load(false)}).then(done,done)});
 setInterval(function(){if(!document.hidden&&LAST&&Date.now()-LAST>9*60*1000)load(false)},60*1000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&LAST&&Date.now()-LAST>9*60*1000)load(false)});
+['lola','sophie'].forEach(function(n){new Image().src='sig/'+n+'.png'});   /* signature pictures fetched once, then kept by the browser */
 load(false);
 
 </script>
