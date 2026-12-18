@@ -156,6 +156,10 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
 @media (max-width:1180px){.areas{flex-direction:column}}
 @media (max-width:860px){.areas{flex-direction:row;margin-bottom:8px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.stk th:nth-child(5),.stk td:nth-child(5){display:none}.stk th.num,.stk td.num{width:86px}#stockpage{padding:16px 14px 40px}}
 .stk th.num:last-child,.stk td.num:last-child{width:164px;overflow:visible}
+/* the section switch is a dropdown (Chris, 18 Dec 2026) */
+.areas{display:block;background:none;padding:0}
+.areas select{width:100%;appearance:none;-webkit-appearance:none;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23626978' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 10px center/16px;border:1px solid var(--line);border-radius:10px;padding:9px 32px 9px 12px;font-weight:700;cursor:pointer}
+.areas select:hover{background-color:var(--hover)}
 </style>
 </head><body>
 <!-- Holds no customer data: everything is fetched live, with a key, from the Fridge Board script (view=hq&tickets=1). Built by active/say-hq/build/build.py --tickets -->
@@ -252,7 +256,7 @@ function draw(){
   $('nav').innerHTML=VIEWS.map(function(v){var n=count(v[0]);return '<button data-view="'+v[0]+'" class="'+(v[0]==='reply'&&n?'hot':'')+'" aria-current="'+(!st.q&&st.view===v[0])+'">'+(v[0]==='all'?'<b class="sq"></b>':'<b class="sq '+v[0]+'"></b>')+'<span>'+v[1]+'</span><i>'+n+'</i></button>'}).join('');
   var nl=count('loose');$('lownav').innerHTML=nl||st.view==='loose'?'<button data-view="loose" title="Emails that do not look like a customer. Nothing is thrown away." aria-current="'+(st.view==='loose')+'"><span>Unsorted emails</span><i>'+nl+'</i></button>':'';
   $('me').innerHTML='You are <b>'+esc(ME||'...')+'</b><button data-act="switch">Not '+esc(ME||'you')+'? Switch</button><button data-act="share">Use on another computer</button>';
-  $('areas').innerHTML=AREAS.map(function(a){return '<button role="tab" '+(a[2]?'disabled title="Coming soon"':'data-area="'+a[0]+'"')+' aria-selected="'+(st.area===a[0])+'">'+a[1]+'</button>'}).join('');
+  $('areas').innerHTML='<select id="area" aria-label="Section">'+AREAS.map(function(a){return '<option value="'+a[0]+'"'+(a[2]?' disabled':'')+(st.area===a[0]?' selected':'')+'>'+a[1]+(a[2]?' (coming soon)':'')+'</option>'}).join('')+'</select>';
   if(st.area==='3pl'){$('listpage').hidden=true;$('ticket').hidden=true;$('stockpage').hidden=false;drawStock();return}
   $('stockpage').hidden=true;
   var nf=TX.filter(function(t){return FAILED[t.key]}).length;$('failed').hidden=!nf;$('failed').innerHTML=ic('flag')+nf+' not sent';
@@ -464,7 +468,7 @@ $('refresh').addEventListener('click',function(){var b=this,l=b.querySelector('s
 setInterval(function(){if(document.hidden)return;if(LAST&&Date.now()-LAST>4*60*1000&&!Q.length)load();var t=st.open&&find(st.open);if(t)here(t)},60*1000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&LAST&&Date.now()-LAST>2*60*1000&&!Q.length)load()});
 /* ---------- 3PL: Vance Warehouse, ShipStation beside Shopify (Chris, 18 Dec 2026). Read only. ---------- */
-var AREAS=[['cs','Service'],['3pl','3PL'],['stock','Stock',1],['fin','Finance',1]];
+var AREAS=[['cs','Customer service'],['3pl','3PL'],['stock','Stock',1],['fin','Finance',1]];
 var SK=store('hq3pl.last')||null,SKBUSY=false,SKERR='';
 var SVIEWS=[['diff','Not matching'],['same','Matching'],['all','All products']];
 function gap(r){return r.hand-r.ss}
@@ -499,6 +503,7 @@ document.addEventListener('click',function(e){var b=e.target.closest('[data-area
   if(d.area){st.area=d.area;history.replaceState(null,'',location.pathname+location.search+(d.area==='3pl'?'#3pl':''));draw();if(d.area==='3pl'&&(!SK||Date.now()-SK.at>2*60*1000))loadStock();return}
   if(d.sv){st.sv=d.sv;st.sq='';draw();return}
   if(d.sk==='refresh')loadStock()});
+document.addEventListener('change',function(e){if(e.target.id!=='area')return;var v=e.target.value;st.area=v;history.replaceState(null,'',location.pathname+location.search+(v==='3pl'?'#3pl':''));draw();if(v==='3pl'&&(!SK||Date.now()-SK.at>2*60*1000))loadStock()});
 document.addEventListener('input',function(e){if(e.target.id==='sq'){st.sq=e.target.value;drawStock()}});
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&st.area==='3pl'&&SK&&Date.now()-SK.at>5*60*1000)loadStock()});
 if(location.search.indexOf('demo')>-1)window.HQ={st:st,TX:function(){return TX}};
