@@ -160,6 +160,21 @@ textarea:focus{outline:2px solid var(--sky-ink);outline-offset:-1px}
 .areas{display:block;background:none;padding:0}
 .areas select{width:100%;appearance:none;-webkit-appearance:none;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23626978' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 10px center/16px;border:1px solid var(--line);border-radius:10px;padding:9px 32px 9px 12px;font-weight:700;cursor:pointer}
 .areas select:hover{background-color:var(--hover)}
+/* 3PL, calmer look grouped by product (Chris, 18 Dec 2026 evening) */
+.hero{display:flex;align-items:center;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:20px 24px;margin-bottom:16px}
+.hero .ring{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--mint);color:var(--mint-ink)}.hero .ring svg{width:20px;height:20px;stroke-width:2.2}
+.hero.bad .ring{background:var(--blush);color:var(--blush-ink)}
+.hero h2{font-size:19px}.hero p{margin:3px 0 0;color:var(--soft);font-size:13.5px}
+.prod{display:flex;align-items:center;gap:22px;padding:15px 22px;border-bottom:1px solid var(--line)}.prod:last-child{border-bottom:0}
+.nm{flex:0 0 230px;min-width:0}.nm b{font-weight:700}.nm small{display:block;color:var(--soft);font-size:12.5px;margin-top:1px}
+.szs{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
+.sz{min-width:56px;text-align:center;border-radius:10px;padding:6px 9px 7px;background:var(--hover)}
+.sz small{display:block;font-size:10.5px;letter-spacing:.06em;color:var(--soft)}
+.sz b{display:block;font-weight:500;font-size:15.5px;line-height:1.25;font-variant-numeric:tabular-nums}
+.sz i{font-style:normal;opacity:.55;margin:0 4px}
+.sz em{display:block;font-style:normal;font-size:10.5px;color:var(--soft);white-space:nowrap}
+.sz.off{background:var(--blush)}.sz.off small,.sz.off b{color:var(--blush-ink)}.sz.off b{font-weight:700}
+@media (max-width:860px){.prod{flex-direction:column;align-items:flex-start;gap:9px;padding:14px 16px}.nm{flex:none}.hero{padding:16px}}
 </style>
 </head><body>
 <!-- Holds no customer data: everything is fetched live, with a key, from the Fridge Board script (view=hq&tickets=1). Built by active/say-hq/build/build.py --tickets -->
@@ -482,23 +497,32 @@ function loadStock(){var c=cfg();if(!c||SKBUSY)return;SKBUSY=true;SKERR='';if(st
     if(!d||d.error)throw new Error(d&&d.error||'empty reply');if(!d.stock)throw new Error('the script is an older version');
     if(d.shopify.error||d.shipstation.error)throw new Error(d.shopify.error||d.shipstation.error);
     SK={at:Date.now(),d:d};store('hq3pl.last',SK)}).catch(function(e){SKERR=e.message}).then(function(){SKBUSY=false;if(st.area==='3pl')draw()})}
+var SIZES=['2XS','XS','XS-S','S','M','M-L','L','XL','XL-2XL','2XL'];
+function nf(n){return Number(n).toLocaleString('en-AU')}
+function sParts(r){var t=r.title||'',i=t.lastIndexOf(' - ');if(i>0)return [t.slice(0,i),t.slice(i+3)];var k=r.sku.split('-');return [k.slice(0,-1).join('-'),k[k.length-1]]}
+function sGroups(rows){var m={},out=[];rows.forEach(function(r){var p=sParts(r),g=m[p[0]];if(!g){g=m[p[0]]={name:p[0],sizes:[],off:0,ss:0,hand:0};out.push(g)}
+    g.sizes.push({size:p[1],r:r});g.ss+=r.ss;g.hand+=r.hand;if(gap(r))g.off++});
+  out.forEach(function(g){g.sizes.sort(function(a,b){var x=SIZES.indexOf(a.size.toUpperCase()),y=SIZES.indexOf(b.size.toUpperCase());return (x<0?99:x)-(y<0?99:y)||(a.size<b.size?-1:1)})});
+  return out.sort(function(a,b){return a.name.toLowerCase()<b.name.toLowerCase()?-1:1})}
+function gIn(g,v){return v==='all'||(v==='diff')===(g.off>0)}
 function drawStock(){
-  var d=SK&&SK.d,all=d&&d.rows||[],nd=all.filter(function(r){return gap(r)!==0}).length;
-  $('nav').innerHTML=SVIEWS.map(function(v){var n=all.filter(function(r){return sIn(r,v[0])}).length;return '<button data-sv="'+v[0]+'" class="'+(v[0]==='diff'&&n?'hot':'')+'" aria-current="'+(!st.sq&&st.sv===v[0])+'"><b class="sq '+(v[0]==='diff'?'reply':v[0]==='same'?'ok':'')+'"></b><span>'+v[1]+'</span><i>'+n+'</i></button>'}).join('');
+  var d=SK&&SK.d,all=d&&d.rows||[],G=sGroups(all),nd=all.filter(function(r){return gap(r)!==0}).length;
+  $('nav').innerHTML=SVIEWS.map(function(v){var n=G.filter(function(g){return gIn(g,v[0])}).length;return '<button data-sv="'+v[0]+'" class="'+(v[0]==='diff'&&n?'hot':'')+'" aria-current="'+(!st.sq&&st.sv===v[0])+'"><b class="sq '+(v[0]==='diff'?'reply':v[0]==='same'?'ok':'')+'"></b><span>'+v[1]+'</span><i>'+n+'</i></button>'}).join('');
   $('lownav').innerHTML='';document.title=(nd?'('+nd+') ':'')+'Say HQ 3PL';
-  var head='<div class="top"><div><h1>'+esc(d?d.warehouse:'Vance Warehouse')+'</h1><p class="note">'+(SKBUSY?'Reading Shopify and ShipStation…':d?'ShipStation '+(d.shipstation.source==='live'?'read ':'saved copy from ')+esc(when(d.shipstation.at))+'. Shopify read '+esc(when(d.shopify.at))+(d.shopify.mode==='all'?', every location added together':'')+'.':'')+'</p></div>'+
-    '<div class="right"><label class="find">'+ic('eye')+'<input id="sq" type="search" placeholder="Product or SKU" aria-label="Find a product" autocomplete="off" value="'+esc(st.sq)+'"></label><button class="pill" type="button" data-sk="refresh"'+(SKBUSY?' disabled':'')+'><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2 6M20 5v6h-6"/></svg><span>'+(SKBUSY?'Checking…':'Check now')+'</span></button></div></div>';
+  var head='<div class="top"><div><h1>'+esc(d?d.warehouse:'Vance Warehouse')+'</h1><p class="note">'+(SKBUSY?'Reading Shopify and ShipStation…':d?'ShipStation '+(d.shipstation.source==='live'?'read ':'saved ')+esc(when(d.shipstation.at))+' · Shopify read '+esc(when(d.shopify.at))+(d.shopify.mode==='all'?', every location':''):'')+'</p></div>'+
+    '<div class="right"><label class="find">'+ic('eye')+'<input id="sq" type="search" placeholder="Find a product" aria-label="Find a product" autocomplete="off" value="'+esc(st.sq)+'"></label><button class="pill" type="button" data-sk="refresh"'+(SKBUSY?' disabled':'')+'><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2 6M20 5v6h-6"/></svg><span>'+(SKBUSY?'Checking…':'Check now')+'</span></button></div></div>';
   var warn=(SKERR?'<div class="sband bad">Could not check ('+esc(SKERR)+').'+(d?' Showing the last read.':'')+'</div>':'')+(d&&d.shopify.mode==='available'?'<div class="sband warn">Shopify would not give on hand numbers, so nothing can be compared yet.</div>':'')+(d&&d.shipstation.warning?'<div class="sband warn">'+esc(d.shipstation.warning)+'.</div>':'');
   if(!d){$('stockpage').innerHTML=head+warn+'<div class="panel"><div class="empty"><h2>'+(SKBUSY?'Counting…':'Nothing read yet')+'</h2><p>'+(SKBUSY?'This takes about 15 seconds.':'Press Check now.')+'</p></div></div>';return}
-  var up=all.filter(function(r){return gap(r)>0}),dn=all.filter(function(r){return gap(r)<0}),sum=function(a){return a.reduce(function(n,r){return n+Math.abs(gap(r))},0)},tot=function(k){return all.reduce(function(n,r){return n+r[k]},0)};
-  var band=nd?'<div class="sband bad"><b>'+nd+' of '+all.length+' products don’t match.</b> Shopify is higher on '+up.length+' ('+sum(up)+' pieces). ShipStation is higher on '+dn.length+' ('+sum(dn)+' pieces).</div>':'<div class="sband ok"><b>Everything matches.</b> All '+all.length+' products agree.</div>';
-  var tiles='<div class="tiles"><div><small>ShipStation on hand</small><b>'+tot('ss')+'</b></div><div><small>Shopify on hand</small><b>'+tot('hand')+'</b></div><div><small>Shopify available</small><b>'+tot('avail')+'</b></div><div><small>Sold, not yet sent</small><b>'+tot('commit')+'</b></div></div>';
-  var r=sRows(),body=r.length?'<table class="stk"><thead><tr><th class="s-st"></th><th>Product</th><th class="num">ShipStation</th><th class="num">Shopify on hand</th><th class="num">Shopify available</th><th class="num">Difference</th></tr></thead><tbody>'+r.map(function(x){var g=gap(x);
-      return '<tr class="'+(g?'off':'on')+'"><td class="s-st"><span class="dot '+(g?'bad':'ok')+'" title="'+(g?'Not matching':'Matching')+'"></span></td><td><b class="one">'+esc(x.title||x.sku)+'</b><small>'+esc(x.sku)+(x.inShopify?'':' · not in Shopify')+(x.commit?' · '+x.commit+' sold, not yet sent':'')+'</small></td>'+sNum(x.ss)+sNum(x.hand,x.hand<0?'neg':'')+sNum(x.avail,x.avail<0?'neg':'')+'<td class="num">'+(g?'<span class="chip '+(g>0?'reply':'waiting')+'">'+(g>0?'Shopify +'+g:'ShipStation +'+(-g))+'</span>':'<span class="chip okc">Match</span>')+'</td></tr>'}).join('')+'</tbody></table>'
-    :'<div class="empty"><h2>'+(st.sq?'Nothing found':st.sv==='diff'?'Everything matches':'Nothing here')+'</h2><p>'+(st.sq?'Try the SKU or a shorter name.':'')+'</p></div>';
+  var tot=function(k){return all.reduce(function(n,r){return n+r[k]},0)},com=tot('commit');
+  var hero='<div class="hero '+(nd?'bad':'ok')+'"><span class="ring">'+ic(nd?'flag':'tick')+'</span><div><h2>'+(nd?nd+(nd===1?' size doesn’t':' sizes don’t')+' match':'ShipStation and Shopify match')+'</h2><p>'+nf(tot('ss'))+' pieces in ShipStation · '+nf(tot('hand'))+' in Shopify'+(com?' · '+nf(com)+' sold, waiting to send':'')+'</p></div></div>';
+  var q=st.sq.trim().toLowerCase(),show=G.filter(function(g){return q?(g.name+' '+g.sizes.map(function(s){return s.r.sku}).join(' ')).toLowerCase().indexOf(q)>-1:gIn(g,st.sv)});
+  var body=show.length?show.map(function(g){var i=g.name.indexOf(' - '),nm=i>0?g.name.slice(0,i):g.name,col=i>0?g.name.slice(i+3):'';
+      return '<div class="prod"><div class="nm"><b class="one">'+esc(nm)+'</b><small>'+esc(col?col+' · ':'')+nf(g.ss)+(g.ss===1?' piece':' pieces')+'</small></div><div class="szs">'+g.sizes.map(function(s){var r=s.r,off=gap(r)!==0;
+        return '<div class="sz'+(off?' off':'')+'" title="'+esc(r.sku)+': ShipStation '+r.ss+', Shopify on hand '+r.hand+', available '+r.avail+'"><small>'+esc(s.size)+'</small><b>'+(off?r.ss+'<i>·</i>'+r.hand:r.ss)+'</b>'+(r.commit?'<em>'+r.commit+' to send</em>':'')+'</div>'}).join('')+'</div></div>'}).join('')
+    :'<div class="empty"><h2>'+(st.sq?'Nothing found':st.sv==='diff'?'Everything matches':'Nothing here')+'</h2><p>'+(st.sq?'Try a shorter name or the SKU.':st.sv==='diff'?'Every size agrees in both systems.':'')+'</p></div>';
   var keepFocus=document.activeElement&&document.activeElement.id==='sq';
-  $('stockpage').innerHTML=head+warn+band+tiles+'<div class="panel">'+body+'</div><p class="note foot">Matching means ShipStation on hand equals Shopify on hand. Available is on hand less what is sold and not yet sent. This page only reads. It changes no stock.</p>';
-  if(keepFocus){var i=$('sq');i.focus();i.setSelectionRange(i.value.length,i.value.length)}}
+  $('stockpage').innerHTML=head+warn+hero+'<div class="panel">'+body+'</div><p class="note foot">Each box is a size and its pieces on hand. A pink box shows ShipStation first, then Shopify. This page only reads; it changes no stock.</p>';
+  if(keepFocus){var s=$('sq');s.focus();s.setSelectionRange(s.value.length,s.value.length)}}
 document.addEventListener('click',function(e){var b=e.target.closest('[data-area],[data-sv],[data-sk]');if(!b)return;var d=b.dataset;
   if(d.area){st.area=d.area;history.replaceState(null,'',location.pathname+location.search+(d.area==='3pl'?'#3pl':''));draw();if(d.area==='3pl'&&(!SK||Date.now()-SK.at>2*60*1000))loadStock();return}
   if(d.sv){st.sv=d.sv;st.sq='';draw();return}
